@@ -25,3 +25,4 @@ ENV/
 # IDE
 .vscode/
 .idea/
+/output/playwright/

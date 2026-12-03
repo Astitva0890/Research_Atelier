@@ -38,6 +38,7 @@ class FakeElement {
   get innerHTML() { return this._html; }
 
   append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   addEventListener(name, handler) { this.listeners.set(name, handler); }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   scrollIntoView() {}
@@ -171,14 +172,15 @@ async function testMissingFieldsAndUnavailableMarkdownLibrariesStayReadable() {
   assert.match(page.results.textContent, /Title not provided/);
   assert.match(page.results.textContent, /No review text was returned/);
   assert.match(page.results.textContent, /No matching repositories were returned/);
+  assert.match(page.results.textContent, /GitHub repositories matching this topic \(0\)/);
   const emptyResponse = normalizeReviewData({});
   assert.deepEqual(emptyResponse.papers, []);
   assert.deepEqual(emptyResponse.repositories, []);
 }
 
-async function testSynthesisFallbackIsRenderedAndDownloadedVerbatimAsIncompleteReview() {
+async function testSynthesisFallbackKeepsEvidenceAndHidesInternalFailureDetails() {
   const fallback = [
-    '## Incomplete review: synthesis unavailable',
+    '## Retrieved evidence',
     '',
     '## Evidence reported in retrieved abstracts',
     '',
@@ -191,24 +193,28 @@ async function testSynthesisFallbackIsRenderedAndDownloadedVerbatimAsIncompleteR
     review: fallback,
     papers: [{citation_id: 'P1', title: 'Retrieved study', abstract: 'The abstract reports a limited retrieval experiment.'}],
     repositories: [],
-    errors: {arxiv: null, github: null, synthesis: 'Model input limit prevented synthesis; evidence is shown.'},
+    complete: false,
+    message: "We couldn't complete the literature review. Please try again.",
+    errors: {arxiv: null, github: null, synthesis: 'PRIVATE validation failure: provider stack'},
   };
   const page = createPage(response);
   await submitReview(page);
 
   assert.equal(page.renderedMarkdown.includes(fallback), true, 'the rendered body receives the fallback text');
-  assert.match(page.elements.get('#review-status').textContent, /Showing retrieved evidence/);
+  assert.match(page.elements.get('#review-status').textContent, /couldn't complete the literature review/i);
+  assert.doesNotMatch(page.results.textContent, /PRIVATE validation failure|provider stack/);
+  assert.ok(findAll(page.elements.get('#review-status'), (node) => node.tagName === 'BUTTON' && node.textContent === 'Retry').length);
   const downloadButton = findAll(page.results, (node) => node.className === 'download-button')[0];
   downloadButton.listeners.get('click')();
   const downloadedMarkdown = await page.downloads[0].text();
   assert.equal(downloadedMarkdown, reviewToMarkdown(normalizeReviewData(response)));
-  assert.equal(downloadedMarkdown.includes(fallback), true, 'download contains the same incomplete review');
+  assert.equal(downloadedMarkdown.includes(fallback), true, 'download preserves the retrieved evidence');
 }
 
 (async () => {
   await testRendersPaperDetailsSafeMarkdownAndMatchingDownload();
   await testMissingFieldsAndUnavailableMarkdownLibrariesStayReadable();
-  await testSynthesisFallbackIsRenderedAndDownloadedVerbatimAsIncompleteReview();
+  await testSynthesisFallbackKeepsEvidenceAndHidesInternalFailureDetails();
   console.log('Literature review rendering regression checks passed.');
 })().catch((error) => {
   console.error(error);

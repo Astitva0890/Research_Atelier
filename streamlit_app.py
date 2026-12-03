@@ -9,7 +9,6 @@ Features:
 4. Elegant styling with Fraunces, Outfit, and Space Mono (no emojis)
 """
 
-import json
 import uuid
 import requests
 import streamlit as st
@@ -469,7 +468,7 @@ with st.sidebar:
             <div class="sidebar-glass-title">Architecture</div>
             <div style="font-size: 0.8125rem; color: var(--color-text-secondary); line-height: 1.7;">
                 <div><b>LangGraph</b> ReAct Agent</div>
-                <div><b>Groq</b> Llama 3.3 70B</div>
+                <div><b>Groq</b> GPT-OSS 20B</div>
                 <div><b>Glassmorphic</b> Espresso</div>
             </div>
         </div>
@@ -518,9 +517,10 @@ with st.form("query_form", clear_on_submit=False):
     submit_pressed = st.form_submit_button("Inquire & Execute", use_container_width=True)
 
 # ── State Mapping & Execution ─────────────────────────────────────────────────
-query_to_run = user_query.strip() if user_query.strip() else selected_prompt
+retry_query = st.session_state.pop("researchos_retry_query", None)
+query_to_run = retry_query or (user_query.strip() if user_query.strip() else selected_prompt)
 
-if (submit_pressed or selected_prompt) and query_to_run:
+if (submit_pressed or selected_prompt or retry_query) and query_to_run:
     if not backend_online:
         st.markdown(
             """
@@ -540,60 +540,40 @@ if (submit_pressed or selected_prompt) and query_to_run:
                 res = requests.post(
                     f"{BACKEND_URL}/ask",
                     json={"question": query_to_run, "thread_id": st.session_state.thread_id},
-                    timeout=120,
+                    timeout=170,
                 )
 
                 if res.status_code == 200:
                     data = res.json()
-                    answer = data.get("answer", "")
-                    steps = data.get("steps", [])
-                    thread_id = data.get("thread_id", "")
+                    if data.get("complete", True) is False:
+                        st.error("We couldn't complete this response. Please try again.")
+                        for index, source in enumerate(data.get("sources", [])):
+                            if isinstance(source, dict) and source.get("url", "").startswith(("https://", "http://")):
+                                st.link_button(source.get("title") or "Retrieved source", source["url"], key=f"chat_source_{index}")
+                        if st.button("Retry", key="retry_chat_request"):
+                            st.session_state.researchos_retry_query = query_to_run
+                            st.rerun()
+                    else:
+                        answer = data.get("answer", "")
 
-                    # Glassmorphic Answer Bubble
-                    st.markdown(
-                        f"""
-                        <div class="result-glass-bubble">
-                            <div class="result-header">
-                                <span>Synthesized Answer</span>
-                                <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-accent);">{len(steps)} tool(s) invoked</span>
-                            </div>
-                            <div style="color: #FAF5F0; font-size: 0.95rem; line-height: 1.65;">
-                                {answer}
-                            </div>
-                            <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border-glass); font-size: 0.75rem; color: var(--color-text-tertiary); font-family: var(--font-mono);">
-                                Session ID: {thread_id}
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-
-                    # Reasoning Steps Trace (Glassmorphic Expanders)
-                    if steps:
-                        st.markdown("<br>", unsafe_allow_html=True)
-                        st.markdown("<p class='section-label'>Reasoning Trace</p>", unsafe_allow_html=True)
-
-                        for idx, step in enumerate(steps, 1):
-                            t_name = step.get("tool", "unknown")
-
-                            with st.expander(f"Step {idx}: {t_name}", expanded=True):
-                                st.markdown("<p style='font-size: 0.75rem; font-weight: 700; color: var(--color-accent); text-transform: uppercase;'>Query Parameters</p>", unsafe_allow_html=True)
-                                st.code(json.dumps(step.get("query", {}), indent=2), language="json")
-
-                                st.markdown("<p style='font-size: 0.75rem; font-weight: 700; color: var(--color-accent); text-transform: uppercase; margin-top: 10px;'>Output</p>", unsafe_allow_html=True)
-                                raw_result = step.get("result", "")
-                                if len(raw_result) > 3000:
-                                    st.markdown(raw_result[:3000] + "\n\n*...[output truncated]*")
-                                else:
-                                    st.markdown(raw_result)
+                        st.markdown("### Synthesized Answer")
+                        st.markdown(answer, unsafe_allow_html=False)
                 else:
-                    err_msg = res.json().get("detail", "An unexpected error occurred.")
-                    st.error(f"Backend returned error {res.status_code}: {err_msg}")
+                    st.error("We couldn't complete this response. Please try again.")
+                    if st.button("Retry", key="retry_chat_request"):
+                        st.session_state.researchos_retry_query = query_to_run
+                        st.rerun()
 
             except requests.exceptions.Timeout:
-                st.error("Request timed out. The agent reasoning took longer than 120 seconds.")
-            except Exception as e:
-                st.error(f"Execution failed: {str(e)}")
+                st.error("We couldn't complete this response. Please try again.")
+                if st.button("Retry", key="retry_chat_request"):
+                    st.session_state.researchos_retry_query = query_to_run
+                    st.rerun()
+            except Exception:
+                st.error("We couldn't complete this response. Please try again.")
+                if st.button("Retry", key="retry_chat_request"):
+                    st.session_state.researchos_retry_query = query_to_run
+                    st.rerun()
 
 elif submit_pressed and not query_to_run:
     st.warning("Please enter a research question or select one of the curated prompt suggestions above.")

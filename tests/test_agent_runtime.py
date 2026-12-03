@@ -2,7 +2,7 @@
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -18,10 +18,162 @@ import agent
 class WebSearchReliabilityTests(unittest.TestCase):
     def test_groq_configuration_uses_bounded_output_timeout_and_retry(self):
         self.assertEqual(agent.llm.model_name, "openai/gpt-oss-20b")
-        self.assertEqual(agent.llm.max_tokens, 700)
-        self.assertEqual(agent.llm.max_retries, 1)
+        self.assertIsNone(agent.llm.max_tokens)
+        self.assertEqual(agent.llm.model_kwargs["max_completion_tokens"], 1600)
+        self.assertEqual(agent.llm._default_params["max_completion_tokens"], 1600)
+        self.assertNotIn("max_tokens", agent.llm._default_params)
+        self.assertEqual(agent.llm.reasoning_effort, "low")
+        self.assertEqual(agent.llm.max_retries, 0)
+        self.assertEqual(agent.CHAT_FINAL_ATTEMPT_MAX_TOKENS, 1400)
+        self.assertEqual(agent.SYNTHESIS_MAX_OUTPUT_TOKENS, 2200)
         self.assertEqual(agent.WEB_SEARCH_BACKENDS, "auto")
         self.assertEqual(agent.WEB_SEARCH_ATTEMPTS, 1)
+
+    def test_provider_retry_honors_retry_after_and_is_bounded(self):
+        response = SimpleNamespace(headers={"retry-after": "0.25"})
+        error = RuntimeError("rate limited")
+        error.status_code = 429
+        error.response = response
+        model = Mock()
+        model.invoke.side_effect = [error, "recovered"]
+
+        with patch("agent.time.sleep") as sleep:
+            result = agent._invoke_model_with_retry(
+                model, "prompt", max_completion_tokens=100,
+                deadline=agent.time.monotonic() + 60,
+            )
+
+        self.assertEqual(result, "recovered")
+        self.assertEqual(model.invoke.call_count, 2)
+        sleep.assert_called_once_with(0.25)
+
+    def test_retry_after_that_leaves_no_provider_timeout_is_skipped(self):
+        error = RuntimeError("rate limited")
+        error.status_code = 429
+        error.response = SimpleNamespace(headers={"retry-after": "25"})
+        model = Mock()
+        model.request_timeout = 30
+        model.invoke.side_effect = error
+
+        with patch("agent.time.sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, "rate limited"):
+                agent._invoke_model_with_retry(
+                    model, "prompt", max_completion_tokens=100,
+                    deadline=agent.time.monotonic() + 50,
+                )
+
+        model.invoke.assert_called_once()
+        sleep.assert_not_called()
+
+    def test_invalid_provider_request_is_not_retried(self):
+        for status in (400, 401, 403):
+            with self.subTest(status=status):
+                error = RuntimeError("request rejected")
+                error.status_code = status
+                model = Mock()
+                model.invoke.side_effect = error
+
+                with self.assertRaisesRegex(RuntimeError, "request rejected"):
+                    agent._invoke_model_with_retry(model, "prompt", max_completion_tokens=100)
+
+                model.invoke.assert_called_once()
+
+    def test_provider_timeout_and_server_error_retry_once(self):
+        model = Mock()
+        model.invoke.side_effect = [TimeoutError("provider timeout"), "timeout recovered"]
+        with patch("agent.time.sleep") as sleep:
+            self.assertEqual(
+                agent._invoke_model_with_retry(model, "prompt", max_completion_tokens=100),
+                "timeout recovered",
+            )
+        self.assertEqual(model.invoke.call_count, 2)
+        sleep.assert_called_once_with(1.0)
+
+        server_error = RuntimeError("server error")
+        server_error.status_code = 503
+        model.reset_mock()
+        model.invoke.side_effect = [server_error, "server recovered"]
+        with patch("agent.time.sleep") as sleep:
+            self.assertEqual(
+                agent._invoke_model_with_retry(model, "prompt", max_completion_tokens=100),
+                "server recovered",
+            )
+        self.assertEqual(model.invoke.call_count, 2)
+        sleep.assert_called_once_with(1.0)
+
+    def test_expired_request_deadline_stops_before_provider_call(self):
+        model = Mock()
+        with self.assertRaises(agent.RequestDeadlineExceeded):
+            agent._invoke_model_with_retry(
+                model, "prompt", max_completion_tokens=100,
+                deadline=agent.time.monotonic() - 1,
+            )
+        model.invoke.assert_not_called()
+
+    def test_chat_generation_budget_reserves_cumulative_completion_tokens(self):
+        budget = agent._GenerationBudget(calls_remaining=3, tokens_remaining=250)
+        token = agent._active_chat_generation_budget.set(budget)
+        model = Mock()
+        model.invoke.return_value = "draft"
+        try:
+            self.assertEqual(
+                agent._invoke_model_with_retry(model, "prompt", max_completion_tokens=1600),
+                "draft",
+            )
+            with self.assertRaises(agent.GenerationBudgetExceeded):
+                agent._invoke_model_with_retry(model, "prompt", max_completion_tokens=1600)
+        finally:
+            agent._active_chat_generation_budget.reset(token)
+
+        model.invoke.assert_called_once()
+        self.assertEqual(model.invoke.call_args.kwargs["max_completion_tokens"], 250)
+        self.assertEqual(budget.tokens_remaining, 0)
+
+    def test_arxiv_http_session_applies_supported_request_timeout_and_deadline(self):
+        session = agent._ArxivTimeoutSession(agent.time.monotonic() + 4)
+        with patch.object(agent.requests.Session, "request", return_value="response") as request:
+            self.assertEqual(session.get("https://export.arxiv.org/api/query"), "response")
+
+        connect_timeout, read_timeout = request.call_args.kwargs["timeout"]
+        self.assertGreater(connect_timeout, 0)
+        self.assertGreater(read_timeout, 0)
+        self.assertLessEqual(connect_timeout, 4)
+        self.assertLessEqual(read_timeout, 4)
+
+        with patch.object(agent.requests.Session, "request", return_value="response") as request:
+            agent._ArxivTimeoutSession().get("https://export.arxiv.org/api/query")
+        self.assertEqual(request.call_args.kwargs["timeout"], (4, 12))
+
+        with (
+            patch("agent.time.monotonic", return_value=100.0),
+            patch.object(agent.requests.Session, "request", return_value="response") as request,
+        ):
+            agent._ArxivTimeoutSession(110.0).get("https://export.arxiv.org/api/query")
+        self.assertEqual(request.call_args.kwargs["timeout"], (4.0, 6.0))
+        self.assertLessEqual(sum(request.call_args.kwargs["timeout"]), 10.0)
+
+        expired = agent._ArxivTimeoutSession(agent.time.monotonic() - 1)
+        with patch.object(agent.requests.Session, "request") as request:
+            with self.assertRaises(agent.requests.Timeout):
+                expired.get("https://export.arxiv.org/api/query")
+        request.assert_not_called()
+
+    def test_thread_lock_wait_is_limited_by_request_deadline(self):
+        class ExpiredLock:
+            def __init__(self):
+                self.timeout = None
+
+            def acquire(self, timeout):
+                self.timeout = timeout
+                return False
+
+        lock = ExpiredLock()
+        with patch("agent._THREAD_LOCKS", [lock] * 64), patch("agent.time.monotonic", return_value=50.0):
+            result = agent.run_agent("A valid research question", "locked-thread")
+
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["answer"], agent.CHAT_FAILURE_MESSAGE)
+        self.assertEqual(lock.timeout, agent.CHAT_REQUEST_DEADLINE_SECONDS)
 
     def test_model_metrics_log_duration_and_available_token_counts_without_prompt_text(self):
         callback = agent._ModelTimingCallback()

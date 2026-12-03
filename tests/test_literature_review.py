@@ -43,7 +43,10 @@ def run_with_mocks(
     if model_exception is not None:
         model.invoke.side_effect = model_exception
     elif model_responses is not None:
-        model.invoke.side_effect = [SimpleNamespace(content=text) for text in model_responses]
+        model.invoke.side_effect = [
+            response if hasattr(response, "content") else SimpleNamespace(content=response)
+            for response in model_responses
+        ]
     with (
         patch("agent.arxiv.Client", return_value=client),
         patch("agent.requests.get", return_value=github_response),
@@ -125,6 +128,329 @@ class PaperRankingTests(unittest.TestCase):
         self.assertIn("empirical", queries[2])
 
 
+class GitHubRepositoryRelevanceTests(unittest.TestCase):
+    topic = "Applications of Large Language Models in Automated Scientific Research"
+
+    def search(self, items, *, topic=None, status=200, failure=None):
+        response = MagicMock(status_code=status)
+        response.json.return_value = {"items": items}
+        if failure:
+            response.raise_for_status.side_effect = failure
+        with patch("agent.requests.get", return_value=response) as request:
+            repositories, error = agent._retrieve_github_repositories(topic or self.topic)
+        return repositories, error, request
+
+    @staticmethod
+    def repository(name, description, stars):
+        return {
+            "full_name": name,
+            "description": description,
+            "html_url": f"https://github.com/{name}",
+            "stargazers_count": stars,
+            "language": "Python",
+        }
+
+    def test_query_uses_concepts_metadata_scope_and_best_match_defaults(self):
+        repo = self.repository("lab/automated-science", "LLM tools for scientific discovery", 2)
+        _, _, request = self.search([repo])
+
+        params = request.call_args.kwargs["params"]
+        self.assertEqual(params["q"], "llm automated scientific in:name,description")
+        self.assertEqual(params["per_page"], agent.GITHUB_SEARCH_CANDIDATES)
+        self.assertNotIn("sort", params)
+        self.assertNotIn("applications", params["q"])
+        self.assertNotIn("research", params["q"])
+        self.assertEqual(request.call_count, 1)
+
+    def test_strong_low_star_repository_outranks_high_star_weak_match(self):
+        strong = self.repository(
+            "lab/automated-science",
+            "Large language models automate scientific discovery.",
+            2,
+        )
+        weak_popular = self.repository(
+            "popular/llm-science-links",
+            "A broad bibliography mentioning large language models and scientific robotics.",
+            50000,
+        )
+
+        repositories, error, _ = self.search([weak_popular, strong])
+
+        self.assertIsNone(error)
+        self.assertEqual(
+            [repo["name"] for repo in repositories],
+            [strong["full_name"], weak_popular["full_name"]],
+        )
+
+    def test_high_star_repository_matching_only_through_scattered_bibliography_is_filtered(self):
+        description = (
+            "A bibliography lists large language models. "
+            + "Robotics and cognitive-history references from older archives. " * 3
+            + "Automated tools appear in a separate list. "
+            + "Governance and policy references span multiple historical contexts. "
+            + "Science is discussed elsewhere."
+        )
+        irrelevant = self.repository("archive/other-sources", description, 90000)
+
+        repositories, error, _ = self.search([irrelevant])
+
+        self.assertIsNone(error)
+        self.assertEqual(repositories, [])
+
+    def test_noisy_keyword_stuffing_does_not_pass_without_a_local_concept_match(self):
+        description = "LLM automated scientific"
+        noisy = self.repository("misc/keyword-list", description, 1000)
+
+        repositories, _, _ = self.search([noisy])
+
+        self.assertEqual(repositories, [])
+
+    def test_generic_filler_and_comma_separated_keywords_do_not_count_as_context(self):
+        descriptions = (
+            (self.topic, "automated scientific tools"),
+            (self.topic, "automation, science, tools"),
+            (self.topic, "LLM automated scientific resources"),
+            ("AI safety research", "AI research projects"),
+        )
+
+        for index, (topic, description) in enumerate(descriptions):
+            with self.subTest(description=description):
+                repository = self.repository(f"misc/noise-{index}", description, 1000)
+                repositories, _, _ = self.search([repository], topic=topic)
+                self.assertEqual(repositories, [])
+
+    def test_strong_repository_name_matches_survive_keyword_only_description(self):
+        repository = self.repository("lab/llm-automated-science", "LLM automated scientific", 1)
+
+        repositories, error, _ = self.search([repository])
+
+        self.assertIsNone(error)
+        self.assertEqual([repo["name"] for repo in repositories], [repository["full_name"]])
+
+    def test_two_concept_description_only_match_needs_and_gets_contextual_bonus(self):
+        repository = self.repository(
+            "lab/workflow-platform",
+            "Automation workflows in science support repeatable experiments.",
+            3,
+        )
+
+        repositories, error, _ = self.search(
+            [repository], topic="automated scientific research",
+        )
+
+        self.assertIsNone(error)
+        self.assertEqual([repo["name"] for repo in repositories], [repository["full_name"]])
+
+    def test_ai_safety_remains_a_compound_topic_and_bare_ai_does_not_search(self):
+        safety_topic = "AI safety research"
+        concepts = set(agent._github_terms(safety_topic))
+        self.assertEqual(concepts, {"artificial_intelligence", "safety"})
+        self.assertGreaterEqual(
+            agent._github_relevance_score(
+                concepts, "safety-framework", "Artificial intelligence safety systems assess risks."
+            ),
+            agent.GITHUB_RELEVANCE_THRESHOLD,
+        )
+
+        _, error, request = self.search([], topic="AI research applications")
+        self.assertIsNone(error)
+        request.assert_not_called()
+
+        machine_learning_concepts = set(agent._github_terms("machine learning fairness research"))
+        self.assertEqual(machine_learning_concepts, {"machine_learning", "fairness"})
+        self.assertGreaterEqual(
+            agent._github_relevance_score(
+                machine_learning_concepts, "fairness-tool",
+                "Machine learning fairness methods improve evaluation workflows.",
+            ),
+            agent.GITHUB_RELEVANCE_THRESHOLD,
+        )
+        _, error, request = self.search([], topic="machine learning research")
+        self.assertIsNone(error)
+        request.assert_not_called()
+
+    def test_equivalent_automation_and_science_wording_uses_one_bounded_fallback_query(self):
+        response_without_match = MagicMock(status_code=200)
+        response_without_match.json.return_value = {"items": []}
+        repository = self.repository(
+            "lab/science-workflow",
+            "Automation workflows in science support repeatable experiments.",
+            4,
+        )
+        response_with_match = MagicMock(status_code=200)
+        response_with_match.json.return_value = {"items": [repository]}
+        with patch(
+            "agent.requests.get",
+            side_effect=[response_without_match, response_with_match],
+        ) as request:
+            results, error = agent._retrieve_github_repositories("automated scientific research")
+
+        self.assertIsNone(error)
+        self.assertEqual([repo["name"] for repo in results], [repository["full_name"]])
+        self.assertEqual(request.call_count, 2)
+        self.assertIn("automated scientific", request.call_args_list[0].kwargs["params"]["q"])
+        self.assertIn("automation science", request.call_args_list[1].kwargs["params"]["q"])
+
+    def test_automation_and_scientific_source_topic_uses_the_matching_primary_query(self):
+        repository = self.repository(
+            "lab/automated-science",
+            "Automated scientific discovery workflows support experiments.",
+            1,
+        )
+        results, error, request = self.search([repository], topic="automation in science")
+
+        self.assertIsNone(error)
+        self.assertEqual([repo["name"] for repo in results], [repository["full_name"]])
+        self.assertEqual(request.call_count, 1)
+        self.assertIn("automated scientific", request.call_args.kwargs["params"]["q"])
+
+    def test_equivalent_ai_and_artificial_intelligence_terms_use_bounded_fallback(self):
+        response_without_match = MagicMock(status_code=200)
+        response_without_match.json.return_value = {"items": []}
+        repository = self.repository(
+            "lab/safety-systems",
+            "Artificial intelligence safety systems assess deployment risks.",
+            2,
+        )
+        response_with_match = MagicMock(status_code=200)
+        response_with_match.json.return_value = {"items": [repository]}
+        with patch(
+            "agent.requests.get",
+            side_effect=[response_without_match, response_with_match],
+        ) as request:
+            results, error = agent._retrieve_github_repositories("AI safety research")
+
+        self.assertIsNone(error)
+        self.assertEqual([repo["name"] for repo in results], [repository["full_name"]])
+        self.assertEqual(request.call_count, 2)
+        self.assertIn("ai safety", request.call_args_list[0].kwargs["params"]["q"])
+        self.assertIn('"artificial intelligence" safety', request.call_args_list[1].kwargs["params"]["q"])
+
+    def test_empty_repository_metadata_is_ignored(self):
+        repositories, error, _ = self.search([
+            {"full_name": None, "description": None, "stargazers_count": 999999},
+        ])
+
+        self.assertIsNone(error)
+        self.assertEqual(repositories, [])
+
+    def test_no_qualifying_repository_returns_empty_successfully(self):
+        unrelated = self.repository("misc/robotics", "A robotics bibliography", 100)
+
+        repositories, error, _ = self.search([unrelated])
+
+        self.assertIsNone(error)
+        self.assertEqual(repositories, [])
+
+        record = arxiv_record("Scientific study", "An abstract about a relevant scientific study.", "https://arxiv.org/abs/1")
+        valid_draft = (
+            "## Cross-paper interpretation\n\nThe abstract reports a result [P1].\n\n"
+            "## Candidate research gaps\n\nA larger sample could be reviewed."
+        )
+        review, _ = run_with_mocks(
+            [record], model_text=valid_draft, topic=self.topic,
+            github_items=[unrelated],
+        )
+        self.assertTrue(review["complete"])
+        self.assertEqual(review["repositories"], [])
+
+    def test_empty_search_results_and_api_errors_are_handled(self):
+        empty, empty_error, request = self.search([])
+        self.assertEqual(empty, [])
+        self.assertIsNone(empty_error)
+        self.assertTrue(request.called)
+
+        failed, error, _ = self.search(
+            [], status=500, failure=RuntimeError("GitHub unavailable")
+        )
+        self.assertEqual(failed, [])
+        self.assertIn("GitHub search failed", error)
+
+
+class ArxivReadTimeoutRetryTests(unittest.TestCase):
+    topic = "retrieval augmented generation"
+
+    def make_client(self, results):
+        client = MagicMock()
+        client.delay_seconds = 3.0
+        client.results.side_effect = results
+        return client
+
+    def test_read_timeout_retries_once_after_arxiv_delay(self):
+        paper = arxiv_record(
+            "Retrieval augmented generation",
+            "An abstract about retrieval augmented generation.",
+            "https://arxiv.org/abs/retry",
+        )
+        client = self.make_client([
+            agent.requests.exceptions.ReadTimeout("read timed out"),
+            iter([paper]),
+        ])
+        with self.assertLogs("agent", level="INFO") as captured:
+            with (
+                patch("agent.arxiv.Client", return_value=client) as client_factory,
+                patch("agent.time.sleep") as sleep,
+            ):
+                papers, error = agent._retrieve_arxiv_records(self.topic)
+
+        self.assertEqual(len(papers), 1)
+        self.assertIsNone(error)
+        self.assertEqual(client.results.call_count, 2)
+        sleep.assert_called_once_with(3.0)
+        client_factory.assert_called_once_with(delay_seconds=3.0, num_retries=1)
+        retry_log = next(line for line in captured.output if "arxiv_read_timeout_retry_scheduled" in line)
+        self.assertIn("provider=arxiv query_index=1 attempt=2 retry_delay_seconds=3.0", retry_log)
+        self.assertNotIn(self.topic, retry_log)
+
+    def test_read_timeout_retry_exhaustion_returns_existing_failure(self):
+        client = self.make_client([
+            agent.requests.exceptions.ReadTimeout("first read timed out"),
+            agent.requests.exceptions.ReadTimeout("retry read timed out"),
+            iter(()),
+        ])
+        with (
+            patch("agent.arxiv.Client", return_value=client),
+            patch("agent.time.sleep") as sleep,
+        ):
+            papers, error = agent._retrieve_arxiv_records(self.topic)
+
+        self.assertEqual(papers, [])
+        self.assertIn("arXiv query 1 failed (ReadTimeout)", error)
+        self.assertEqual(client.results.call_count, 2)
+        sleep.assert_called_once_with(3.0)
+
+    def test_http_429_does_not_trigger_an_additional_application_retry(self):
+        client = self.make_client([agent.arxiv.HTTPError("https://export.arxiv.org/api/query", 1, 429)])
+        with (
+            patch("agent.arxiv.Client", return_value=client) as client_factory,
+            patch("agent.time.sleep") as sleep,
+        ):
+            papers, error = agent._retrieve_arxiv_records(self.topic)
+
+        self.assertEqual(papers, [])
+        self.assertIn("HTTPError", error)
+        self.assertEqual(client.results.call_count, 1)
+        sleep.assert_not_called()
+        client_factory.assert_called_once_with(delay_seconds=3.0, num_retries=1)
+
+    def test_deadline_with_no_room_for_delay_and_connect_skips_retry(self):
+        client = self.make_client([
+            agent.requests.exceptions.ReadTimeout("read timed out"),
+            iter(()),
+        ])
+        with (
+            patch("agent.arxiv.Client", return_value=client),
+            patch("agent.time.monotonic", return_value=3.0),
+            patch("agent.time.sleep") as sleep,
+        ):
+            papers, error = agent._retrieve_arxiv_records(self.topic, deadline=10.0)
+
+        self.assertEqual(papers, [])
+        self.assertIn("ReadTimeout", error)
+        self.assertEqual(client.results.call_count, 1)
+        sleep.assert_not_called()
+
+
 class LiteratureReviewTests(unittest.TestCase):
     def test_arxiv_and_github_retrieval_are_started_concurrently(self):
         both_started = threading.Barrier(2)
@@ -138,10 +464,10 @@ class LiteratureReviewTests(unittest.TestCase):
             "## Cross-paper interpretation\n\nThe abstract evaluates retrieval [P1].\n\n"
             "## Candidate research gaps\n\nA broader sample could be examined."
         )
-        def arxiv_lookup(topic):
+        def arxiv_lookup(topic, deadline=None):
             both_started.wait(timeout=2)
             return [paper], None
-        def github_lookup(topic):
+        def github_lookup(topic, deadline=None):
             both_started.wait(timeout=2)
             return [], None
 
@@ -237,7 +563,7 @@ class LiteratureReviewTests(unittest.TestCase):
         record = arxiv_record("Retrieval for language models", "Retrieval is evaluated.", "https://arxiv.org/abs/1")
         repositories = [{
             "full_name": "example/rag-demo",
-            "description": "A sample repository",
+            "description": "This repository implements retrieval augmented generation for large language models.",
             "html_url": "https://github.com/example/rag-demo",
             "stargazers_count": 7,
             "language": "Python",
@@ -291,6 +617,48 @@ class LiteratureReviewTests(unittest.TestCase):
         self.assertEqual(model_call.call_count, 1)
         self.assertIsNone(result["errors"]["synthesis"])
         self.assertIn("Model-generated interpretation", result["review"])
+
+    def test_truncated_first_response_retries_and_accepts_complete_synthesis(self):
+        record = arxiv_record("Evidence retrieval for language models", "The abstract reports retrieval evaluation.", "https://arxiv.org/abs/1")
+        truncated = SimpleNamespace(
+            content=(
+                "## Cross-paper interpretation\n\nThe abstract reports retrieval evaluation [P1].\n\n"
+                "## Candidate research gaps"
+            ),
+            response_metadata={"finish_reason": "length"},
+        )
+        valid_retry = SimpleNamespace(
+            content=(
+                "## Cross-paper interpretation\n\nThe abstract reports retrieval evaluation [P1].\n\n"
+                "## Candidate research gaps\n\nA larger sample could be reviewed."
+            ),
+            response_metadata={"finish_reason": "stop"},
+        )
+
+        result, model_call = run_with_mocks([record], model_responses=[truncated, valid_retry])
+
+        self.assertEqual(model_call.call_count, 2)
+        self.assertIn("truncated_response check", model_call.call_args_list[1].args[0])
+        self.assertEqual(model_call.call_args_list[0].kwargs["max_completion_tokens"], agent.SYNTHESIS_MAX_OUTPUT_TOKENS)
+        self.assertEqual(model_call.call_args_list[1].kwargs["max_completion_tokens"], agent.SYNTHESIS_RETRY_OUTPUT_TOKENS)
+        self.assertIsNone(result["errors"]["synthesis"])
+        self.assertIn("Model-generated interpretation", result["review"])
+
+    def test_truncated_responses_on_both_attempts_use_evidence_fallback(self):
+        abstract = "The abstract reports retrieval evaluation."
+        record = arxiv_record("Evidence retrieval for language models", abstract, "https://arxiv.org/abs/1")
+        truncated = SimpleNamespace(
+            content="## Cross-paper interpretation\n\nPartial synthesis [P1].",
+            response_metadata={"finish_reason": "length"},
+        )
+
+        result, model_call = run_with_mocks([record], model_responses=[truncated, truncated])
+
+        self.assertEqual(model_call.call_count, 2)
+        self.assertIn("retry failed the truncated_response check", result["errors"]["synthesis"])
+        self.assertFalse(result["complete"])
+        self.assertIn(abstract, result["review"])
+        self.assertNotIn("Model-generated interpretation", result["review"])
 
     def test_citation_validation_failure_retries_and_validates_the_retry(self):
         record = arxiv_record("Evidence retrieval for language models", "The abstract reports retrieval evaluation.", "https://arxiv.org/abs/1")
@@ -389,7 +757,7 @@ class LiteratureReviewTests(unittest.TestCase):
         self.assertEqual(result["papers"][0]["title"], "Evidence retrieval for language models")
         self.assertEqual(result["papers"][0]["abstract"], abstract)
         self.assertIn(abstract, result["review"])
-        self.assertIn("No cross-paper comparison or interpretation is asserted", result["review"])
+        self.assertIn("No cross-paper interpretation is included", result["review"])
         self.assertNotIn("Model-generated interpretation", result["review"])
 
     def test_five_large_abstracts_produce_a_bounded_synthesis_request(self):
@@ -414,12 +782,44 @@ class LiteratureReviewTests(unittest.TestCase):
             agent._estimate_request_tokens(prompt, agent.SYNTHESIS_MAX_OUTPUT_TOKENS),
             agent.SYNTHESIS_MAX_ESTIMATED_REQUEST_TOKENS,
         )
-        self.assertLessEqual(model_call.call_args.kwargs["max_tokens"], agent.SYNTHESIS_MAX_OUTPUT_TOKENS)
+        self.assertLessEqual(model_call.call_args.kwargs["max_completion_tokens"], agent.SYNTHESIS_MAX_OUTPUT_TOKENS)
         self.assertNotIn("Authors:", prompt)
         self.assertNotIn("URL:", prompt)
         self.assertLess(len(result["review"]), 12000)
         self.assertLessEqual(len(result["papers"][0]["abstract"]), agent.RETRIEVED_ABSTRACT_MAX_CHARS + 32)
         self.assertIn("[abstract shortened]", result["papers"][0]["abstract"])
+
+    def test_bounded_abstract_excerpt_marks_only_shortened_text_with_budgeted_ellipsis(self):
+        short_abstract = "A short abstract about retrieval."
+        short_excerpt = agent._bounded_abstract_excerpt(short_abstract, "retrieval")
+        self.assertEqual(short_excerpt, short_abstract)
+        self.assertNotIn("…", short_excerpt)
+
+        long_abstract = " ".join(
+            f"Retrieval study {index} evaluates a relevant method and reports findings."
+            for index in range(20)
+        )
+        excerpt = agent._bounded_abstract_excerpt(long_abstract, "retrieval")
+
+        self.assertTrue(excerpt.endswith(" …"))
+        self.assertNotIn("[excerpt limited]", excerpt)
+        self.assertLessEqual(len(excerpt), agent.SYNTHESIS_ABSTRACT_CHARS)
+
+    def test_bounded_retry_preserves_retry_instructions_and_reallocates_output_budget(self):
+        base_prompt = "A" * agent.SYNTHESIS_MAX_INPUT_CHARS
+        retry_note = "\n\nRevision required: retry instructions remain present."
+        prompt = agent._bound_synthesis_prompt(
+            base_prompt + retry_note,
+            preserve_suffix=retry_note,
+            completion_ceiling=agent.SYNTHESIS_RETRY_OUTPUT_TOKENS,
+        )
+
+        self.assertLessEqual(len(prompt), agent.SYNTHESIS_MAX_INPUT_CHARS)
+        self.assertTrue(prompt.endswith(retry_note))
+        self.assertLessEqual(
+            agent._estimate_request_tokens(prompt, agent.SYNTHESIS_RETRY_OUTPUT_TOKENS),
+            agent.SYNTHESIS_MAX_ESTIMATED_REQUEST_TOKENS,
+        )
 
     def test_context_limit_error_returns_readable_evidence_fallback(self):
         abstract = "This paper evaluates retrieval for evidence-grounded question answering."
@@ -439,7 +839,7 @@ class LiteratureReviewTests(unittest.TestCase):
         self.assertIn("## Evidence reported in retrieved abstracts", result["review"])
         self.assertIn("Retrieval study 0", result["review"])
         self.assertIn(abstract, result["review"])
-        self.assertIn("No cross-paper comparison or interpretation is asserted", result["review"])
+        self.assertIn("No cross-paper interpretation is included", result["review"])
         self.assertNotIn("Model-generated interpretation", result["review"])
 
     def test_model_rate_limit_is_reported_and_keeps_evidence_fallback(self):
@@ -451,7 +851,8 @@ class LiteratureReviewTests(unittest.TestCase):
 
         self.assertIn("rate limit", result["errors"]["synthesis"])
         self.assertIn("Please retry later", result["errors"]["synthesis"])
-        self.assertIn("## Incomplete review: synthesis unavailable", result["review"])
+        self.assertIn("## Retrieved evidence", result["review"])
+        self.assertFalse(result["complete"])
         self.assertIn("The abstract evaluates retrieval", result["review"])
 
     def test_absolute_claim_with_valid_citation_uses_fallback(self):
@@ -488,7 +889,7 @@ class LiteratureReviewTests(unittest.TestCase):
             "## Candidate research gaps\n\nA broader review is needed before proposing candidate gaps.",
         )
 
-        self.assertEqual(set(result), {"topic", "papers", "repositories", "review", "errors"})
+        self.assertEqual(set(result), {"topic", "papers", "repositories", "review", "errors", "complete"})
         self.assertEqual(len(result["papers"]), 1)
         paper = result["papers"][0]
         self.assertTrue({"title", "authors", "published", "abstract", "url", "pdf_url"}.issubset(paper))
@@ -551,6 +952,58 @@ class LiteratureReviewTests(unittest.TestCase):
         self.assertEqual([paper["citation_id"] for paper in result["papers"]], [f"P{i}" for i in range(1, 6)])
 
 
+class LiteratureReviewFailureIntegrationTests(unittest.TestCase):
+    def test_arxiv_timeout_preserves_github_results_and_sanitizes_partial_response(self):
+        topic = "Retrieval augmented generation for large language models"
+        arxiv_client = MagicMock()
+        arxiv_client.delay_seconds = 3.0
+        arxiv_client.results.side_effect = [
+            agent.requests.exceptions.ReadTimeout("private provider timeout detail"),
+            agent.requests.exceptions.ReadTimeout("private provider timeout detail"),
+        ]
+        repositories = [
+            GitHubRepositoryRelevanceTests.repository(
+                f"lab/retrieval-augmented-generation-{index}",
+                "Retrieval augmented generation for large language models research implementation.",
+                index,
+            )
+            for index in range(1, 6)
+        ]
+        github_response = MagicMock(status_code=200)
+        github_response.json.return_value = {"items": repositories}
+        client = TestClient(main.app)
+
+        with (
+            patch("agent.arxiv.Client", return_value=arxiv_client),
+            patch("agent.requests.get", return_value=github_response),
+            patch("agent.time.sleep"),
+        ):
+            response = client.post("/literature-review", json={"topic": topic})
+
+        payload = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(payload["papers"], [])
+        self.assertEqual(len(payload["repositories"]), 5)
+        self.assertCountEqual(
+            [repo["name"] for repo in payload["repositories"]],
+            [repo["full_name"] for repo in repositories],
+        )
+        self.assertEqual(payload["errors"], {
+            "arxiv": "Some paper sources could not be retrieved.",
+            "github": None,
+            "synthesis": None,
+        })
+        self.assertFalse(payload["complete"])
+        self.assertEqual(payload["message"], "We couldn't complete the literature review. Please try again.")
+        self.assertEqual(
+            payload["review"],
+            "No papers could be retrieved. Please try again or broaden your topic.",
+        )
+        self.assertNotIn("ReadTimeout", response.text)
+        self.assertNotIn("private provider timeout detail", response.text)
+        self.assertEqual(arxiv_client.results.call_count, 2)
+
+
 class ApiCompatibilityTests(unittest.TestCase):
     def test_chat_endpoint_hides_internal_agent_exception_details(self):
         client = TestClient(main.app)
@@ -575,21 +1028,61 @@ class ApiCompatibilityTests(unittest.TestCase):
         client = TestClient(main.app)
         homepage = client.get("/")
         self.assertEqual(homepage.headers["cache-control"], "no-store, max-age=0")
-        self.assertIn("/static/app.js?v=4", homepage.text)
+        self.assertIn("/static/app.js?v=6", homepage.text)
         self.assertIn("/static/review_markdown.js?v=2", homepage.text)
 
         with patch("main.generate_literature_review", return_value=review_data) as generate:
             response = client.post("/literature-review", json={"topic": topic})
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), review_data)
+        self.assertEqual(response.json()["topic"], review_data["topic"])
+        self.assertEqual(response.json()["papers"], review_data["papers"])
+        self.assertEqual(response.json()["review"], review_data["review"])
+        self.assertTrue(response.json()["complete"])
+        self.assertIsNone(response.json()["message"])
         self.assertEqual(response.headers["cache-control"], "no-store, max-age=0")
         generate.assert_called_once_with(topic)
 
         with patch("main.run_agent", return_value={"answer": "Chat still works.", "steps": []}):
             chat_response = client.post("/ask", json={"question": "Explain retrieval augmented generation"})
         self.assertEqual(chat_response.status_code, 200)
-        self.assertEqual(set(chat_response.json()), {"answer", "steps", "thread_id"})
+        self.assertEqual(set(chat_response.json()), {"answer", "steps", "thread_id", "complete", "sources"})
+        self.assertEqual(chat_response.json()["steps"], [])
+
+    def test_public_api_never_exposes_internal_tool_or_provider_details(self):
+        client = TestClient(main.app)
+        secret_text = "PRIVATE_TOOL_QUERY secret provider stack"
+        with patch("main.run_agent", return_value={
+            "answer": "partial generated text", "complete": False,
+            "steps": [{"tool": "search", "query": {"q": secret_text}, "result": secret_text}],
+            "sources": [
+                {"title": "Paper source", "url": "https://arxiv.org/abs/1"},
+                {"title": "Unsafe source", "url": "javascript:alert(1)"},
+            ],
+        }):
+            chat = client.post("/ask", json={"question": "Explain retrieval augmented generation"})
+
+        self.assertFalse(chat.json()["complete"])
+        self.assertEqual(chat.json()["answer"], "We couldn't complete this response. Please try again.")
+        self.assertEqual(chat.json()["steps"], [])
+        self.assertEqual(chat.json()["sources"], [{"title": "Paper source", "url": "https://arxiv.org/abs/1"}])
+        self.assertNotIn(secret_text, chat.text)
+        self.assertNotIn("partial generated text", chat.text)
+
+        review_data = {
+            "topic": "retrieval research", "papers": [{"citation_id": "P1", "title": "Source", "abstract": "Evidence", "url": "https://arxiv.org/abs/1"}],
+            "repositories": [], "review": "## Retrieved evidence\n\nEvidence [P1].",
+            "errors": {"arxiv": None, "github": None, "synthesis": "validation citations failed: secret stack"},
+            "complete": False,
+        }
+        with patch("main.generate_literature_review", return_value=review_data):
+            review = client.post("/literature-review", json={"topic": "retrieval research"})
+
+        self.assertFalse(review.json()["complete"])
+        self.assertEqual(review.json()["message"], "We couldn't complete the literature review. Please try again.")
+        self.assertEqual(review.json()["errors"]["synthesis"], "The review could not be completed.")
+        self.assertIn("https://arxiv.org/abs/1", review.text)
+        self.assertNotIn("secret stack", review.text)
 
 
 if __name__ == "__main__":

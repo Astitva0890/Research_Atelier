@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T00:00:00.000Z",
+  "title": "Design System: ResearchOS Evidence Field Atlas",
+  "extensions": {
+    "colorMeta": {
+      "ultramarine": {
+        "role": "primary",
+        "displayName": "Atlas Ultramarine",
+        "canonical": "#304FD0",
+        "tonalRamp": ["#121B46", "#1D2B76", "#263BA5", "#304FD0", "#6679E3", "#9BA8F0", "#D0D7FA", "#F4F6FF"]
+      },
+      "indigo": {
+        "role": "secondary",
+        "displayName": "Field Indigo",
+        "canonical": "#4A48D4",
+        "tonalRamp": ["#1C1B4C", "#2E2C85", "#3A39B2", "#4A48D4", "#7776E3", "#A5A4F0", "#D4D3FA", "#F6F6FF"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Atlas Ink",
+        "canonical": "#16213C",
+        "tonalRamp": ["#101626", "#16213C", "#283653", "#3C4B68", "#596783", "#7B87A0", "#B8C0D1", "#F4F6FB"]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate Annotation",
+        "canonical": "#596783",
+        "tonalRamp": ["#1B2334", "#2D3952", "#43516D", "#596783", "#77839B", "#9AA4B7", "#C6CCD8", "#F4F6FB"]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Cool Paper",
+        "canonical": "#F4F6FB",
+        "tonalRamp": ["#1B2030", "#30384D", "#515B71", "#778199", "#A3ABBC", "#C4CAD6", "#E1E5ED", "#F4F6FB"]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "Reading White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#242936", "#41495A", "#666F82", "#8C94A3", "#B1B7C2", "#CFD3DA", "#E9EBEF", "#FFFFFF"]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Rule Line",
+        "canonical": "#D9DFEB",
+        "tonalRamp": ["#252C3A", "#444D5F", "#687185", "#8F97A7", "#AEB5C1", "#C2C8D3", "#D0D6E1", "#D9DFEB"]
+      },
+      "signal": {
+        "role": "tertiary",
+        "displayName": "Caution Rust",
+        "canonical": "#BB5C35",
+        "tonalRamp": ["#421D12", "#672B18", "#8B3C22", "#BB5C35", "#D47B58", "#E3A18A", "#F1C8B8", "#FDF3EF"]
+      }
+    },
+    "typographyMeta": {
+      "display": {"displayName": "Atlas Display", "purpose": "Topic and review section headlines."},
+      "body": {"displayName": "Plex Reading", "purpose": "Evidence prose, controls, and interface copy."},
+      "label": {"displayName": "Plex Coordinates", "purpose": "Years, citation IDs, and compact taxonomy labels."}
+    },
+    "shadows": [
+      {"name": "entry-low", "value": "0 8px 24px rgba(34,55,112,.045)", "purpose": "Quietly separates the topic-entry surface from the paper ground."},
+      {"name": "illustration-card", "value": "0 8px 24px rgba(33,49,97,.09)", "purpose": "Keeps the illustrative constellation legible above its canvas."}
+    ],
+    "motion": [
+      {"name": "state-standard", "value": "160ms ease", "purpose": "Short control feedback; respect reduced-motion preferences."}
+    ],
+    "breakpoints": [
+      {"name": "compact", "value": "760px"},
+      {"name": "phone", "value": "520px"},
+      {"name": "narrow-phone", "value": "380px"}
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action for submitting a research topic.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Build evidence index</button>",
+      "css": ".ds-btn-primary{padding:12px 16px;border:1px solid #304FD0;border-radius:3px;background:#304FD0;color:#fff;font:600 12px 'IBM Plex Sans',Arial,sans-serif;cursor:pointer}.ds-btn-primary:hover{background:#243FB1}.ds-btn-primary:focus-visible{outline:2px solid #304FD0;outline-offset:3px}"
+    },
+    {
+      "name": "Topic Field",
+      "kind": "input",
+      "refersTo": "topic-field",
+      "description": "A multiline field for defining the topic under investigation.",
+      "html": "<label class=\"ds-field-label\" for=\"topic\">Research topic</label><textarea class=\"ds-topic-field\" id=\"topic\" placeholder=\"Describe a research topic\"></textarea>",
+      "css": ".ds-field-label{display:block;margin-bottom:8px;color:#53617D;font:600 11px 'IBM Plex Mono',monospace}.ds-topic-field{width:100%;min-height:84px;padding:12px 13px;border:1px solid #CBD4E5;border-radius:3px;background:#FBFCFF;color:#16213C;font:15px/1.55 'IBM Plex Sans',Arial,sans-serif;resize:vertical}.ds-topic-field:focus-visible{outline:2px solid #304FD0;outline-offset:2px;border-color:#304FD0}"
+    },
+    {
+      "name": "Primary Navigation",
+      "kind": "nav",
+      "refersTo": "primary-navigation",
+      "description": "Direct access to the Atlas, Chat, and Literature Review surfaces.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Primary\"><a href=\"#atlas\" aria-current=\"page\">Atlas</a><a href=\"#assistant\">Chat</a><a href=\"#literature\">Literature Review</a></nav>",
+      "css": ".ds-nav{display:flex;gap:24px;font:500 13px 'IBM Plex Sans',Arial,sans-serif}.ds-nav a{padding:10px 0;color:#465472;text-decoration:none}.ds-nav a[aria-current=page]{color:#304FD0;font-weight:700}.ds-nav a:focus-visible{outline:2px solid #304FD0;outline-offset:3px}"
+    },
+    {
+      "name": "Category Tag",
+      "kind": "chip",
+      "refersTo": "paper-category",
+      "description": "A wrapping label for an actual arXiv category on a paper record.",
+      "html": "<span class=\"ds-category\">cs.CL</span>",
+      "css": ".ds-category{display:inline-flex;align-items:center;min-height:24px;padding:3px 7px;border:1px solid #D6DCED;border-radius:2px;background:#F6F7FB;color:#445477;font:11px 'IBM Plex Mono',monospace}"
+    },
+    {
+      "name": "Paper Evidence Card",
+      "kind": "card",
+      "refersTo": "paper-card",
+      "description": "A unique returned paper record with its source, abstract, and metadata.",
+      "html": "<article class=\"ds-paper-card\"><a href=\"#source\">[P1] Paper title</a><p>Abstract evidence appears here.</p><small>Authors · Publication date</small></article>",
+      "css": ".ds-paper-card{padding:17px 19px;border:1px solid #D0D8E7;border-left:3px solid #304FD0;border-radius:2px;background:#fff;color:#16213C}.ds-paper-card a{color:#1F2E51;font:500 18px/1.3 'Newsreader',Georgia,serif}.ds-paper-card p{margin:10px 0;color:#53617D;font:13px/1.65 'IBM Plex Sans',Arial,sans-serif}.ds-paper-card small{color:#6C7891;font:11px/1.55 'IBM Plex Sans',Arial,sans-serif}.ds-paper-card:focus-within{outline:2px solid #304FD0;outline-offset:2px}"
+    },
+    {
+      "name": "Year Index Marker",
+      "kind": "custom",
+      "refersTo": "evidence-marker",
+      "description": "A labeled paper-ID link from an occupied publication year to its one register card.",
+      "html": "<a class=\"ds-marker\" href=\"#paper-p1\">P1</a>",
+      "css": ".ds-marker{display:inline-flex;min-width:29px;min-height:26px;align-items:center;justify-content:center;padding:3px 6px;border:1px solid #9AA9D1;border-radius:2px;background:#fff;color:#2F4FC5;font:600 10px 'IBM Plex Mono',monospace;text-decoration:none}.ds-marker:hover{background:#E9EDFF;border-color:#304FD0}.ds-marker:focus-visible{outline:2px solid #304FD0;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Evidence Field Atlas",
+    "overview": "ResearchOS gives an unfamiliar research topic a readable point of entry. The Atlas is a working index, not a map of implied relationships: the year strip points to a small register of actual returned papers, and each record keeps its source metadata close to its abstract. A medium constellation illustration gives the workspace a recognizable signature while declaring itself illustrative. The interface takes its visual cues from research journals, annotated bibliographies, and the precise labeling of scientific figures.",
+    "keyCharacteristics": [
+      "A compact index that points to records without inventing paper relationships.",
+      "Ultramarine navigation and evidence markers over cool, high-contrast reading surfaces.",
+      "A medium, clearly illustrative constellation beside the topic-entry form.",
+      "One traceable evidence card per returned paper, with categories kept as metadata."
+    ],
+    "rules": [
+      {"name": "The Evidence Color Rule", "body": "Ultramarine means navigation or an available action. It never means that two papers cite, overlap, or share a method.", "section": "colors"},
+      {"name": "The Record Voice Rule", "body": "Paper titles and abstracts read as literature; controls and metadata read as a precise research instrument.", "section": "typography"},
+      {"name": "The One Record Rule", "body": "Each returned paper appears once in the register. Index markers point to that record; they do not connect records to one another.", "section": "layout"}
+    ],
+    "dos": [
+      "Keep the paper register the clearest way to inspect returned evidence.",
+      "Label arXiv categories, publication dates, source records, and topic-search repositories as the distinct data they are.",
+      "Keep the Atlas useful with one returned paper, overlapping publication years, absent dates, and multiple categories."
+    ],
+    "donts": [
+      "Draw citation edges, topic-overlap links, or shared-method links unless the backend supplies that typed evidence.",
+      "Make the illustration look like a live research visualization or an actual paper graph.",
+      "Replace the register with an empty map, a dashboard grid, or a decorative graph."
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # 🔍 Agentic Research Assistant
 
-A simple **agentic AI research assistant** built from scratch. Ask any question — an AI agent decides which tool to use (web search, GitHub repository lookup, or arXiv paper search), calls the appropriate tool, and synthesizes a final answer. The UI shows the agent's full reasoning trace so you can see it "thinking."
+A simple agentic AI research assistant. Ask a question and the agent can search the web, look up GitHub repositories, or retrieve arXiv papers before composing a source-linked answer.
 
 ## Architecture
 
@@ -10,7 +10,7 @@ A simple **agentic AI research assistant** built from scratch. Ask any question 
 │  Streamlit   │   { question: "..." }  │   FastAPI         │
 │  Frontend    │                        │   Backend         │
 │              │ ◀─────────────────────  │                  │
-└──────────────┘  { answer, steps[] }   └────────┬─────────┘
+└──────────────┘  { answer, complete }   └────────┬─────────┘
                                                  │
                                                  │ invokes
                                                  ▼
@@ -18,7 +18,7 @@ A simple **agentic AI research assistant** built from scratch. Ask any question 
                                         │  LangGraph ReAct  │
                                         │  Agent            │
                                         │                  │
-                                        │  LLM: Llama 3.3  │
+                                        │  LLM: GPT-OSS 20B  │
                                         │  (via Groq)      │
                                         └────────┬─────────┘
                                                  │
@@ -43,8 +43,7 @@ A simple **agentic AI research assistant** built from scratch. Ask any question 
    - If it needs repository details (stars, forks, links) → calls `github_repo_info` (GitHub Public API)
    - If it needs academic papers, scientific articles, or research publications → calls `arxiv`
    - It can call tools multiple times if needed
-5. The final answer + reasoning trace (tool calls) are returned to Streamlit
-6. The UI displays both the answer and each tool call the agent made
+5. A completed answer is returned to the UI; incomplete generations return a generic retry state
 
 ## Agent Tools
 
@@ -113,7 +112,7 @@ To start a new conversation (clearing history), simply refresh the browser page.
 |-----------------|--------------------------------------------------|
 | Backend          | FastAPI + Uvicorn                                |
 | Agent Framework  | LangGraph (`create_react_agent`)                 |
-| LLM              | Llama 3.3 70B via Groq (ChatGroq)               |
+| LLM              | GPT-OSS 20B via Groq (ChatGroq)               |
 | Tools            | DuckDuckGo Search, GitHub REST API, arXiv API    |
 | Frontend         | Static HTML/CSS/JS served by FastAPI; Streamlit fallback |
 | Env Management   | python-dotenv                                    |
@@ -124,7 +123,7 @@ To start a new conversation (clearing history), simply refresh the browser page.
 agentic-research-assistant/
 ├── main.py              # FastAPI app with /ask endpoint
 ├── agent.py             # LangGraph agent (LLM + tools + create_react_agent)
-├── streamlit_app.py     # Streamlit UI (input, answer, reasoning trace)
+├── streamlit_app.py     # Streamlit UI (input and completed answer)
 ├── static/              # Browser UI (index.html, styles.css, app.js)
 ├── requirements.txt     # Python dependencies
 ├── .env.example         # Template for environment variables
@@ -178,6 +177,8 @@ The browser UI and API will be live at `http://localhost:8000`. API docs are at 
 
 The browser UI includes a research chat (`POST /ask`) and a Literature Review Generator (`POST /literature-review`). The latter ranks arXiv candidates by topic-term overlap in titles and abstracts, then selects up to five records. The generated review separates abstract evidence from interpretation and labels gaps as candidates limited by the small, search-dependent sample. Citation IDs refer to the returned paper records; this checks reference mapping, not whether every sentence is supported by its citation. GitHub results are related topic-search repositories unless a paper-to-repository link is explicitly evidenced. The result can be downloaded as Markdown. If synthesis fails validation, the fallback presents retrieved abstracts and metadata without inventing comparisons or gaps.
 
+The `/ask` response includes `complete` and sanitized `sources`. For compatibility, `steps` remains present but is always empty; raw tool calls, queries, and results are not returned publicly. The literature-review response also includes `complete` and a generic `message`; its `errors` values are sanitized, while retrieved paper and repository data remain available. When synthesis cannot be completed, the response retains retrieved evidence and references, and the browser offers a retry without exposing partial generated prose or provider diagnostics. Failed chatbot turns are removed from conversational context before the next turn.
+
 Run the offline literature-review tests with:
 
 ```bash
@@ -205,4 +206,4 @@ streamlit run streamlit_app.py
 1. Open `http://localhost:8000` in your browser (or use the Streamlit fallback)
 2. Type a question (e.g., "What are the latest breakthroughs in fusion energy?")
 3. Click **Ask the Agent**
-4. See the agent's answer and expand the reasoning trace to see which web searches it performed
+4. Read the completed answer and its source links

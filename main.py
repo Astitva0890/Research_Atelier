@@ -22,6 +22,7 @@ import uuid
 import logging
 import time
 from typing import Optional
+from urllib.parse import urlsplit
 
 # ── FastAPI App ────────────────────────────────────────────────────────────────
 app = FastAPI(
@@ -103,6 +104,11 @@ class ToolStep(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
 
+class SourceReference(BaseModel):
+    title: str
+    url: str
+
+
 class AnswerResponse(BaseModel):
     """Schema for the full response sent back to the frontend."""
     answer: str = Field(
@@ -116,9 +122,11 @@ class AnswerResponse(BaseModel):
         ...,
         min_length=0,
         max_length=50,
-        description="Trace of tool calls made during reasoning, showing the agent's thought process (0-50 steps)",
+        description="Reserved for backward compatibility. Detailed tool traces are not exposed.",
         json_schema_extra={"example": []}
     )
+    sources: list[SourceReference] = Field(default_factory=list, description="Sanitized source references used for the answer.")
+    complete: bool = Field(..., description="Whether the answer was completed successfully.")
     thread_id: str = Field(
         ...,
         min_length=1,
@@ -127,6 +135,28 @@ class AnswerResponse(BaseModel):
         json_schema_extra={"example": "550e8400-e29b-41d4-a716-446655440000"}
     )
     model_config = ConfigDict(str_strip_whitespace=True)
+
+
+def _public_sources(values) -> list[dict[str, str]]:
+    sources = []
+    for source in values if isinstance(values, list) else []:
+        if not isinstance(source, dict):
+            continue
+        title = source.get("title")
+        url = source.get("url")
+        if not isinstance(title, str) or not isinstance(url, str):
+            continue
+        try:
+            parsed = urlsplit(url)
+        except ValueError:
+            continue
+        if (len(url) > 2000 or parsed.scheme not in {"http", "https"}
+                or not parsed.netloc or parsed.username or parsed.password):
+            continue
+        sources.append({"title": title[:180], "url": url[:2000]})
+        if len(sources) == 6:
+            break
+    return sources
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
@@ -169,10 +199,13 @@ def ask_question(request: QuestionRequest):
     try:
         # Run the LangGraph agent with the thread_id for memory/checkpointing
         result = run_agent(request.question, thread_id)
+        complete = bool(result.get("complete", True))
         return AnswerResponse(
-            answer=result["answer"],
-            steps=result["steps"],
+            answer=result["answer"] if complete else "We couldn't complete this response. Please try again.",
+            steps=[],
+            sources=_public_sources(result.get("sources")),
             thread_id=thread_id,
+            complete=complete,
         )
     except Exception as exc:
         logger.error("ask_failed error_type=%s", type(exc).__name__)
@@ -194,7 +227,21 @@ def literature_review(request: LiteratureReviewRequest, response: Response):
     if not request.topic.strip():
         raise HTTPException(status_code=400, detail="Topic cannot be empty.")
     try:
-        return generate_literature_review(request.topic)
+        result = generate_literature_review(request.topic)
+        errors = result.get("errors") or {}
+        complete = bool(result.get("complete", bool(result.get("papers")) and not errors.get("synthesis")))
+        public_errors = {
+            "arxiv": "Some paper sources could not be retrieved." if errors.get("arxiv") else None,
+            "github": "Some repository sources could not be retrieved." if errors.get("github") else None,
+            "synthesis": "The review could not be completed." if errors.get("synthesis") else None,
+        }
+        public_result = {**result, "complete": complete, "errors": public_errors}
+        if not result.get("papers"):
+            public_result["review"] = "No papers could be retrieved. Please try again or broaden your topic."
+        public_result["message"] = (
+            None if complete else "We couldn't complete the literature review. Please try again."
+        )
+        return public_result
     except Exception as exc:
         logger.error("literature_review_failed error_type=%s", type(exc).__name__)
         raise HTTPException(

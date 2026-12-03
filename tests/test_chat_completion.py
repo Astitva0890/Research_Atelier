@@ -84,12 +84,13 @@ class ChatCompletionTests(unittest.TestCase):
         self.assertEqual(len(result["steps"]), 1)
         self.assertEqual(model.invoke.call_count, 1)
         self.assertIn("Milvus scales well", model.invoke.call_args.args[0])
-        self.assertEqual(model.invoke.call_args.kwargs["max_tokens"], agent.CHAT_FINAL_ATTEMPT_MAX_TOKENS)
+        self.assertEqual(model.invoke.call_args.kwargs["max_completion_tokens"], agent.CHAT_FINAL_ATTEMPT_MAX_TOKENS)
+        self.assertTrue(result["complete"])
         self.assertLessEqual(len(model.invoke.call_args.args[0]), agent.CHAT_FINAL_ATTEMPT_MAX_CHARS)
         self.assertIn("**Sources**", result["answer"])
         self.assertIn("[Milvus docs](https://example.org/milvus)", result["answer"])
 
-    def test_failed_bounded_completion_preserves_partial_with_warning(self):
+    def test_failed_bounded_completion_returns_generic_failure_without_partial_text(self):
         class EmptyGraph:
             def invoke(self, values, config):
                 return {"messages": [
@@ -108,12 +109,13 @@ class ChatCompletionTests(unittest.TestCase):
         with patch("agent.agent", EmptyGraph()), patch("agent.llm", model):
             result = agent.run_agent("Compare stores", "failed-final-test")
 
-        self.assertTrue(result["answer"].startswith(agent.INCOMPLETE_RESPONSE_PREFIX))
-        self.assertIn("Milvus requires ops effort, complex", result["answer"])
-        self.assertIn("may be incomplete", result["answer"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["answer"], agent.CHAT_FAILURE_MESSAGE)
+        self.assertNotIn("Milvus requires ops effort, complex", result["answer"])
+        self.assertNotIn("may be incomplete", result["answer"])
         self.assertNotIn("https://", result["answer"])
 
-    def test_truncated_bounded_completion_preserves_its_partial_with_warning(self):
+    def test_truncated_bounded_completion_returns_generic_failure_without_partial_text(self):
         class EmptyGraph:
             def invoke(self, values, config):
                 return {"messages": [
@@ -134,9 +136,78 @@ class ChatCompletionTests(unittest.TestCase):
         with patch("agent.agent", EmptyGraph()), patch("agent.llm", model):
             result = agent.run_agent("Compare stores", "truncated-final-retry-test")
 
-        self.assertTrue(result["answer"].startswith(agent.INCOMPLETE_RESPONSE_PREFIX))
-        self.assertIn("Milvus scales well", result["answer"])
-        self.assertNotIn("No complete answer was produced", result["answer"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["answer"], agent.CHAT_FAILURE_MESSAGE)
+        self.assertNotIn("Milvus scales well", result["answer"])
+
+    def test_failed_turn_is_removed_before_the_next_same_thread_turn(self):
+        truncated = AIMessage(
+            content="PRIVATE TRUNCATED DRAFT",
+            response_metadata={"finish_reason": "length"},
+        )
+        complete = AIMessage(content="The next turn uses only the new question.")
+
+        @tool
+        def unused_lookup(query: str) -> str:
+            """Provide a tool so this test graph matches the production shape."""
+            return "[Paper source](https://example.org/paper)"
+
+        tool_call = AIMessage(content="", tool_calls=[{
+            "name": "unused_lookup", "args": {"query": "paper"},
+            "id": "failed-turn-source", "type": "tool_call",
+        }])
+        graph = self.make_graph([tool_call, truncated, complete], unused_lookup)
+        recovery_model = Mock()
+        recovery_model.invoke.side_effect = RuntimeError("recovery unavailable")
+        with patch("agent.agent", graph), patch("agent.llm", recovery_model):
+            first = agent.run_agent("First question", "failed-turn-follow-up")
+            saved_after_failure = graph.get_state({"configurable": {"thread_id": "failed-turn-follow-up"}}).values["messages"]
+            second = agent.run_agent("Follow-up question", "failed-turn-follow-up")
+
+        self.assertFalse(first["complete"])
+        self.assertEqual(first["sources"], [{"title": "Paper source", "url": "https://example.org/paper"}])
+        self.assertFalse(any("PRIVATE TRUNCATED DRAFT" in str(message.content) for message in saved_after_failure))
+        self.assertFalse(any("First question" == getattr(message, "content", None) for message in ScriptedChatModel.observed_messages[-1]))
+        self.assertTrue(second["complete"])
+        self.assertNotIn("PRIVATE TRUNCATED DRAFT", repr(ScriptedChatModel.observed_messages[-1]))
+
+    def test_recovered_turn_replaces_truncated_draft_in_checkpoint(self):
+        truncated = AIMessage(
+            content="PRIVATE TRUNCATED DRAFT",
+            response_metadata={"finish_reason": "length"},
+        )
+        next_turn = AIMessage(content="Follow-up completed safely.")
+
+        @tool
+        def unused_lookup(query: str) -> str:
+            """Provide a tool for the test graph."""
+            return query
+
+        graph = self.make_graph([truncated, next_turn], unused_lookup)
+        recovery_model = Mock()
+        recovery_model.invoke.return_value = AIMessage(content="Recovered complete answer.")
+        config = {"configurable": {"thread_id": "recovered-turn-follow-up"}}
+        with patch("agent.agent", graph), patch("agent.llm", recovery_model):
+            first = agent.run_agent("First question", "recovered-turn-follow-up")
+            checkpoint = graph.get_state(config).values["messages"]
+            second = agent.run_agent("Follow-up question", "recovered-turn-follow-up")
+
+        self.assertTrue(first["complete"])
+        self.assertNotIn("PRIVATE TRUNCATED DRAFT", repr(checkpoint))
+        self.assertTrue(any(getattr(message, "content", "") == "Recovered complete answer." for message in checkpoint))
+        self.assertTrue(second["complete"])
+        self.assertNotIn("PRIVATE TRUNCATED DRAFT", repr(ScriptedChatModel.observed_messages[-1]))
+
+    def test_generation_budget_exhaustion_returns_generic_failure(self):
+        model = Mock()
+        with patch("agent.agent", agent.agent), \
+             patch("agent._bound_chat_model", model), \
+             patch("agent.CHAT_GENERATION_MAX_CALLS", 0):
+            result = agent.run_agent("Use no tools and answer", "generation-budget-test")
+
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["answer"], agent.CHAT_FAILURE_MESSAGE)
+        model.invoke.assert_not_called()
 
     def test_repeated_tool_call_is_not_executed_twice_and_gets_final_attempt(self):
         executed = []

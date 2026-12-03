@@ -10,6 +10,17 @@ const activeChatControllers = new Set();
 let threadId = sessionStorage.getItem('research-thread') || crypto.randomUUID();
 sessionStorage.setItem('research-thread', threadId);
 
+function syncPrimaryNavigation() {
+  const currentLocation = location.hash || '#atlas';
+  document.querySelectorAll('.topbar nav a').forEach((link) => {
+    if (link.getAttribute('href') === currentLocation) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  });
+}
+
+syncPrimaryNavigation();
+window.addEventListener('hashchange', syncPrimaryNavigation);
+
 const themeToggle = $('#theme-toggle');
 const themeColorMeta = $('meta[name="theme-color"]');
 const colorSchemePreference = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -25,7 +36,7 @@ function setTheme(theme, persist = false) {
   const isDark = theme === 'dark';
   document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
   themeToggle?.setAttribute('aria-checked', String(isDark));
-  if (themeColorMeta) themeColorMeta.content = isDark ? '#101B17' : '#f6f7f5';
+  if (themeColorMeta) themeColorMeta.content = isDark ? '#171B2C' : '#F4F6FB';
   if (persist) {
     hasExplicitTheme = true;
     try {
@@ -127,9 +138,45 @@ function addMessage(text, role, meta = '') {
   return node;
 }
 
-async function ask(question) {
+function addRetryNotice(text, retry, sources = []) {
+  const node = document.createElement('div');
+  node.className = 'message error';
+  const content = document.createElement('div');
+  content.className = 'message-content';
+  content.textContent = text;
+  const button = document.createElement('button');
+  button.className = 'quiet-button';
+  button.type = 'button';
+  button.textContent = 'Retry';
+  button.addEventListener('click', retry);
+  node.append(content);
+  const sourceList = document.createElement('ul');
+  sourceList.className = 'message-sources';
+  sources.forEach((source) => {
+    const href = safeExternalUrl(source?.url);
+    if (!href || typeof source?.title !== 'string') return;
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = source.title;
+    item.append(link);
+    sourceList.append(item);
+  });
+  if (sourceList.children.length) {
+    const label = document.createElement('strong');
+    label.textContent = 'Sources';
+    node.append(label, sourceList);
+  }
+  node.append(button);
+  chatLog.append(node);
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+async function ask(question, retrying = false) {
   if (chatLog.querySelector('.welcome-card')) chatLog.innerHTML = '';
-  addMessage(question, 'user');
+  if (!retrying) addMessage(question, 'user');
   const loading = document.createElement('div');
   loading.className = 'typing';
   loading.textContent = 'Searching sources and synthesizing…';
@@ -156,24 +203,30 @@ async function ask(question) {
     if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
     threadId = data.thread_id;
     sessionStorage.setItem('research-thread', threadId);
-    const answer = data.answer || 'The assistant returned an empty answer.';
-    const incomplete = answer.match(/^⚠ Incomplete response: ([^\n]+)\n\n([\s\S]*)$/);
-    const message = incomplete ? incomplete[2] : answer;
-    const toolCount = (data.steps || []).length;
-    const meta = incomplete
-      ? `Incomplete answer · ${incomplete[1]} · ${toolCount} tool call(s) attempted`
-      : `${toolCount} tool call(s) attempted`;
-    addMessage(message, incomplete ? 'assistant incomplete' : 'assistant', meta);
+    if (data.complete === false) {
+      addRetryNotice("We couldn't complete this response. Please try again.", (event) => {
+        event.currentTarget.closest('.message')?.remove();
+        ask(question, true);
+      }, Array.isArray(data.sources) ? data.sources : []);
+    } else if (typeof data.answer === 'string' && data.answer.trim()) {
+      addMessage(data.answer, 'assistant');
+    } else {
+      addRetryNotice("We couldn't complete this response. Please try again.", (event) => {
+        event.currentTarget.closest('.message')?.remove();
+        ask(question, true);
+      });
+    }
   } catch (error) {
     if (requestEpoch === chatRequestEpoch) {
       const detail = timedOut
-        ? 'The assistant request timed out. Please try again.'
+        ? "We couldn't complete this response. Please try again."
         : error?.name === 'AbortError'
-          ? 'The assistant request was cancelled.'
-          : error?.message === 'Failed to fetch'
-            ? 'The assistant could not be reached. Check your connection and try again.'
-            : error?.message || 'The assistant request failed. Please try again.';
-      addMessage(detail, 'error');
+          ? 'This request was cancelled.'
+          : "We couldn't complete this response. Please try again.";
+      addRetryNotice(detail, (event) => {
+        event.currentTarget.closest('.message')?.remove();
+        ask(question, true);
+      });
     }
   } finally {
     clearTimeout(timeoutId);
@@ -263,6 +316,41 @@ function renderReviewMarkdown(container, review, papers) {
   }
 }
 
+function renderEvidenceIndex(papers) {
+  const index = el('section', 'evidence-index');
+  index.setAttribute('aria-label', 'Compact publication year index for retrieved papers');
+  index.append(el('div', 'evidence-index-label', 'FIELD INDEX'));
+  const years = el('div', 'evidence-years');
+  const groups = new Map();
+  papers.forEach((paper, position) => {
+    const match = displayField(paper.published, '').match(/(?:19|20)\d{2}/);
+    const year = match ? match[0] : 'Date unavailable';
+    if (!groups.has(year)) groups.set(year, []);
+    groups.get(year).push({paper, position});
+  });
+  const orderedYears = [...groups.keys()].sort((a, b) => {
+    if (a === 'Date unavailable') return 1;
+    if (b === 'Date unavailable') return -1;
+    return Number(b) - Number(a);
+  });
+  orderedYears.forEach((year) => {
+    const station = el('div', 'evidence-year');
+    station.append(el('span', 'evidence-year-label', year));
+    const references = el('div', 'evidence-year-papers');
+    groups.get(year).forEach(({paper, position}) => {
+      const citationId = displayField(paper.citation_id, `P${position + 1}`);
+      const link = el('a', 'evidence-marker', citationId);
+      link.href = `#evidence-paper-${position + 1}`;
+      link.setAttribute('aria-label', `Go to paper ${citationId}: ${displayField(paper.title, 'Title not provided')}`);
+      references.append(link);
+    });
+    station.append(references);
+    years.append(station);
+  });
+  index.append(years);
+  index.append(el('p', 'evidence-index-note', 'Year is publication metadata. Markers index the register; they do not indicate relationships between papers.'));
+  return index;
+}
 function renderReview(data, markdown) {
   data = normalizeReviewData(data);
   const results = $('#review-results');
@@ -287,15 +375,18 @@ function renderReview(data, markdown) {
   header.append(download);
   results.append(header);
   observeRevealTargets(header);
-  const papersTitle = el('h4', '', `Retrieved papers (${data.papers.length})`);
+  const papersTitle = el('h4', '', `Evidence register · ${data.papers.length} paper${data.papers.length === 1 ? '' : 's'}`);
   papersTitle.dataset.reveal = '';
   results.append(papersTitle);
   observeRevealTargets(papersTitle);
+  if (data.papers.length) results.append(renderEvidenceIndex(data.papers));
   const grid = el('div', 'paper-grid');
   results.append(grid);
   observeRevealTargets(grid);
   data.papers.forEach((paper, index) => {
     const card = el('article', 'paper-card');
+    card.id = `evidence-paper-${index + 1}`;
+    card.tabIndex = -1;
     card.dataset.reveal = '';
     const citationId = displayField(paper.citation_id, `P${index + 1}`);
     const title = displayField(paper.title, 'Title not provided');
@@ -308,7 +399,18 @@ function renderReview(data, markdown) {
     }
     card.append(link);
     card.append(el('p', '', displayField(paper.abstract, 'No abstract available.')));
-    card.append(el('small', '', `${displayField(paper.authors, 'Authors not listed')} · ${displayField(paper.published, 'Date not listed')} · ${displayField(paper.categories, 'Categories not listed')}`));
+    card.append(el('small', '', `${displayField(paper.authors, 'Authors not listed')} · ${displayField(paper.published, 'Date not listed')}`));
+    const categoryValues = Array.isArray(paper.categories)
+      ? paper.categories.filter((category) => typeof category === 'string' && category.trim())
+      : displayField(paper.categories, '').split(',').map((category) => category.trim()).filter(Boolean);
+    if (categoryValues.length) {
+      const categoryList = el('ul', 'paper-categories');
+      categoryList.setAttribute('aria-label', 'arXiv categories');
+      categoryValues.forEach((category) => categoryList.append(el('li', 'paper-category', category)));
+      card.append(categoryList);
+    } else {
+      card.append(el('small', 'paper-category-fallback', 'Categories not listed'));
+    }
     grid.append(card);
     observeRevealTargets(card);
   });
@@ -330,7 +432,7 @@ function renderReview(data, markdown) {
     results.append(missingReview);
     observeRevealTargets(missingReview);
   }
-  const repositoriesTitle = el('h4', '', `Related GitHub repositories (${data.repositories.length})`);
+  const repositoriesTitle = el('h4', '', `GitHub repositories matching this topic (${data.repositories.length})`);
   repositoriesTitle.dataset.reveal = '';
   results.append(repositoriesTitle);
   observeRevealTargets(repositoriesTitle);
@@ -356,9 +458,9 @@ function renderReview(data, markdown) {
   if (!data.repositories.length) repoList.textContent = 'No matching repositories were returned.';
   results.append(repoList);
   observeRevealTargets(repoList);
-  const notices = Object.entries(data.errors || {}).filter(([, value]) => value).map(([key, value]) => `${key}: ${value}`);
-  if (notices.length) {
-    const notice = el('p', 'error-notes', `Some sources were unavailable: ${notices.join(' · ')}`);
+  const notices = Object.values(data.errors || {}).some(Boolean);
+  if (notices) {
+    const notice = el('p', 'error-notes', 'Some sources were unavailable.');
     notice.dataset.reveal = '';
     results.append(notice);
   }
@@ -382,8 +484,10 @@ $('#review-form').addEventListener('submit', async (event) => {
     const data = normalizeReviewData(responseData);
     const markdownForResponse = reviewToMarkdown(data);
     renderReview(data, markdownForResponse);
-    status.textContent = data.errors?.synthesis
-      ? `Review synthesis did not pass validation or service checks. Showing retrieved evidence and metadata. Reason: ${data.errors.synthesis}`
+    if (data.complete === false) {
+      setReviewRetryStatus(status, "We couldn't complete the literature review. Retrieved sources are available below.");
+    } else status.textContent = data.errors?.synthesis
+      ? "We couldn't complete the literature review. Please try again."
       : data.papers.length
       ? `Review ready · ${data.papers.length} paper(s) retrieved.`
       : data.errors?.arxiv
@@ -391,11 +495,21 @@ $('#review-form').addEventListener('submit', async (event) => {
         : 'No usable arXiv papers found. Try a broader or reworded topic.';
     $('#review-results').scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch (error) {
-    status.textContent = `${error.message}. Please try again.`;
+    setReviewRetryStatus(status, "We couldn't complete the literature review. Please try again.");
   } finally {
     button.disabled = false;
   }
 });
+
+function setReviewRetryStatus(status, message) {
+  status.replaceChildren(document.createTextNode(`${message} `));
+  const button = document.createElement('button');
+  button.className = 'quiet-button';
+  button.type = 'button';
+  button.textContent = 'Retry';
+  button.addEventListener('click', () => $('#review-form').requestSubmit());
+  status.append(button);
+}
 
 (() => {
   const targets = [...document.querySelectorAll('[data-reveal]')];

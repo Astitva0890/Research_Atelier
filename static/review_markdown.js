@@ -18,7 +18,7 @@
 
   function removeRepositorySection(review) {
     return String(review || '')
-      .replace(/(?:^|\n)## Related GitHub repositories\s*\n[\s\S]*?(?=\n##\s|$)/gi, '')
+      .replace(/(?:^|\n)## (?:Related GitHub repositories|GitHub repositories matching this topic)\s*\n[\s\S]*?(?=\n##\s|$)/gi, '')
       .trim();
   }
 
@@ -58,7 +58,7 @@
       );
     });
     lines.push(
-      '## Related GitHub repositories',
+      '## GitHub repositories matching this topic',
       '',
       '_Topic-search results; no direct relationship to a listed paper is established._',
       '',
