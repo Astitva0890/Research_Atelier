@@ -15,7 +15,7 @@ Run with: uvicorn main:app --reload
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from agent import run_agent, generate_literature_review
 from pathlib import Path
 import uuid
@@ -66,19 +66,16 @@ class QuestionRequest(BaseModel):
         min_length=3,
         max_length=5000,
         description="The user's natural language question or query (3-5000 characters)",
-        example="What are the latest breakthroughs in quantum computing?"
+        json_schema_extra={"example": "What are the latest breakthroughs in quantum computing?"}
     )
     thread_id: Optional[str] = Field(
         None,
         min_length=1,
         max_length=256,
         description="Optional conversation session identifier. If not provided, a new UUID is auto-generated. Use the same thread_id to maintain conversation history across multiple turns. (1-256 characters)",
-        example="550e8400-e29b-41d4-a716-446655440000"
+        json_schema_extra={"example": "550e8400-e29b-41d4-a716-446655440000"}
     )
-
-    class Config:
-        """Pydantic model configuration."""
-        str_strip_whitespace = True  # Automatically strip whitespace from string fields
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 class ToolStep(BaseModel):
@@ -88,25 +85,22 @@ class ToolStep(BaseModel):
         min_length=1,
         max_length=100,
         description="Name of the tool invoked (e.g., 'web_search', 'github_repo_info', 'arxiv_tool') (1-100 characters)",
-        example="web_search"
+        json_schema_extra={"example": "web_search"}
     )
     query: dict = Field(
         ...,
-        min_items=1,
+        min_length=1,
         description="Arguments passed to the tool (must contain at least one key-value pair)",
-        example={"query": "latest Python features"}
+        json_schema_extra={"example": {"query": "latest Python features"}}
     )
     result: str = Field(
         ...,
         min_length=1,
         max_length=50000,
         description="Raw result returned by the tool (1-50000 characters)",
-        example="Python 3.13 introduces new features such as..."
+        json_schema_extra={"example": "Python 3.13 introduces new features such as..."}
     )
-
-    class Config:
-        """Pydantic model configuration."""
-        str_strip_whitespace = True
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 class AnswerResponse(BaseModel):
@@ -116,26 +110,23 @@ class AnswerResponse(BaseModel):
         min_length=1,
         max_length=50000,
         description="The agent's final natural language answer synthesized from tools and knowledge (1-50000 characters)",
-        example="Python 3.13 is the latest stable release..."
+        json_schema_extra={"example": "Python 3.13 is the latest stable release..."}
     )
     steps: list[ToolStep] = Field(
         ...,
-        min_items=0,
-        max_items=50,
+        min_length=0,
+        max_length=50,
         description="Trace of tool calls made during reasoning, showing the agent's thought process (0-50 steps)",
-        example=[]
+        json_schema_extra={"example": []}
     )
     thread_id: str = Field(
         ...,
         min_length=1,
         max_length=256,
         description="The conversation session identifier used for memory/checkpointing (1-256 characters)",
-        example="550e8400-e29b-41d4-a716-446655440000"
+        json_schema_extra={"example": "550e8400-e29b-41d4-a716-446655440000"}
     )
-
-    class Config:
-        """Pydantic model configuration."""
-        str_strip_whitespace = True
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
@@ -193,9 +184,7 @@ def ask_question(request: QuestionRequest):
 
 class LiteratureReviewRequest(BaseModel):
     topic: str = Field(..., min_length=3, max_length=500)
-
-    class Config:
-        str_strip_whitespace = True
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 @app.post("/literature-review")
