@@ -2,7 +2,6 @@
 .env
 .env.*
 !.env.example
-.streamlit/secrets.toml
 
 # Python
 __pycache__/
@@ -26,3 +25,6 @@ ENV/
 .vscode/
 .idea/
 /output/playwright/
+
+# Keep old Streamlit secrets excluded
+.streamlit/secrets.toml

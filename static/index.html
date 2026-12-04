@@ -12,64 +12,106 @@
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f6fb"><meta name="description" content="A source-grounded AI research assistant for literature discovery and research questions."><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232c4fd3'/%3E%3Ctext x='50%25' y='68%25' text-anchor='middle' font-family='Georgia' font-size='27' font-weight='700' fill='white'%3ER%3C/text%3E%3C/svg%3E">
-  <title>ResearchOS — AI Research Assistant</title><link rel="stylesheet" href="/static/styles.css?v=4">
+  <meta name="theme-color" content="#eaf3fc">
+  <meta name="description" content="A source-grounded research assistant for literature discovery and research questions.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232c4fd3'/%3E%3Ctext x='50%25' y='68%25' text-anchor='middle' font-family='Georgia' font-size='27' font-weight='700' fill='white'%3ER%3C/text%3E%3C/svg%3E">
+  <title>ResearchOS — Evidence Field Atlas</title>
+  <link rel="stylesheet" href="/static/styles.css?v=13">
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="#top"><span class="brand-mark">R</span><span>research<span class="brand-light">OS</span></span></a><nav aria-label="Primary"><a href="#atlas" aria-current="page">Atlas</a><a href="#assistant">Chat</a><a href="#literature">Literature Review</a></nav><div class="topbar-actions"><button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme"><svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg><svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.3A8.5 8.5 0 0 1 8.7 3.8 8.5 8.5 0 1 0 20.2 15.3Z"></path></svg></button><a class="top-cta" href="#atlas">Explore a topic <span>↗</span></a></div></header>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="ResearchOS home"><span class="brand-mark">R</span><span>research<span class="brand-light">OS</span></span></a>
+    <nav aria-label="Primary">
+      <a href="#atlas">Atlas</a>
+      <a href="#assistant" aria-current="page">Chat</a>
+      <a href="#literature">Literature Review</a>
+    </nav>
+    <div class="topbar-actions">
+      <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme">
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.3A8.5 8.5 0 0 1 8.7 3.8 8.5 8.5 0 1 0 20.2 15.3Z"></path></svg>
+      </button>
+      <a class="top-cta" href="#atlas">Explore the Atlas <span aria-hidden="true">↘</span></a>
+    </div>
+  </header>
+
   <main id="top">
-    <section class="hero atlas-hero wrap" id="atlas"><div class="hero-copy atlas-copy"><div class="eyebrow"><span class="pulse"></span> EVIDENCE FIELD ATLAS</div><h1>Find your footing<br>in the <em>literature.</em></h1><p class="hero-lede">Start with a topic. ResearchOS gathers a focused sample of papers, organizes their evidence, and helps you see what the field says.</p><div class="atlas-entry"><div class="atlas-entry-heading"><span class="atlas-coordinate">01 / TOPIC</span><span>Begin your exploration</span></div><form id="review-form"><label for="topic-input">RESEARCH TOPIC</label><textarea id="topic-input" rows="3" maxlength="500" minlength="3" required placeholder="e.g. Multimodal language models for medical imaging"></textarea><div class="review-form-foot"><span>Searches arXiv + GitHub</span><button class="button primary" type="submit">Build evidence index <span>→</span></button></div></form><div id="review-status" class="status-line" aria-live="polite"></div></div><p class="atlas-scope">A focused starting set of up to five arXiv papers, with source metadata and abstract-grounded synthesis.</p></div>
-      <div class="hero-visual" role="img" aria-label="Illustrative ResearchOS workflow showing example sources being organized into a sourced response. It does not show live research results or relationships between papers.">
-        <div class="constellation-canvas">
-          <div class="visual-stamp"><span class="stamp-dot"></span> ILLUSTRATIVE WORKFLOW <span class="stamp-divider">·</span> NOT LIVE RESEARCH DATA OR PAPER RELATIONSHIPS</div>
-          <svg class="constellation-lines" viewBox="0 0 600 440" aria-hidden="true" focusable="false">
-            <path id="flow-paper-path" class="flow-line flow-paper" pathLength="1" d="M193 116 C229 133 239 157 270 185"></path>
-            <path id="flow-web-path" class="flow-line flow-web" pathLength="1" d="M112 285 C164 274 207 248 255 225"></path>
-            <path id="flow-github-path" class="flow-line flow-github" pathLength="1" d="M232 366 C244 318 266 289 285 260"></path>
-            <path id="flow-answer-path" class="flow-line flow-answer" pathLength="1" d="M365 202 C399 183 409 164 430 151"></path>
-            <path class="flow-line flow-citation" pathLength="1" d="M365 242 C400 258 416 283 438 305"></path>
-            <circle class="path-traveler" r="2.6" aria-hidden="true"><animateMotion dur="6.8s" begin="1.8s" repeatCount="indefinite"><mpath href="#flow-paper-path"></mpath></animateMotion></circle>
-            <circle class="path-traveler traveler-answer" r="2.4" aria-hidden="true"><animateMotion dur="7.6s" begin="3.1s" repeatCount="indefinite"><mpath href="#flow-answer-path"></mpath></animateMotion></circle>
-            <circle class="line-node node-a" cx="193" cy="116" r="4"></circle>
-            <circle class="line-node node-b" cx="112" cy="285" r="4"></circle>
-            <circle class="line-node node-c" cx="232" cy="366" r="4"></circle>
-            <circle class="line-node node-d" cx="430" cy="151" r="4"></circle>
-            <circle class="line-node node-e" cx="438" cy="305" r="4"></circle>
-          </svg>
-          <article class="source-paper visual-card">
-            <div class="paper-card-top"><span class="source-tag"><span class="source-glyph">▤</span> SAMPLE PAPER</span><span class="paper-kicker">01</span></div>
-            <p class="source-title">Knowledge-grounded language generation</p>
-            <p>A sample abstract on bringing external evidence into model responses.</p>
-            <div class="paper-meta"><span>Illustrative record</span><span>arXiv style</span></div>
-          </article>
-          <div class="source-node source-web"><span class="node-icon">⌕</span><span><b>Web discovery</b><small>Context beyond papers</small></span><i class="node-status"></i></div>
-          <div class="source-node source-github"><span class="node-icon github-mark">⌘</span><span><b>GitHub projects</b><small>Related implementations</small></span><i class="node-status"></i></div>
-          <article class="research-hub">
-            <span class="hub-orbit-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="hub-label">RESEARCH WORKFLOW</span>
-            <strong>Evidence in.<br>Synthesis out.</strong>
-            <span class="hub-foot"><span class="hub-live-dot"></span> SAMPLE PROCESS</span>
-          </article>
-          <article class="answer-card visual-card">
-            <div class="answer-head"><span class="answer-icon">✳</span><span><b>Synthesis preview</b><small>Illustrative response</small></span></div>
-            <p>Ideas brought together, with each claim linked back to its source.</p>
-            <div class="answer-citations"><span>01</span><span>02</span><span>03</span><small>source references</small></div>
-          </article>
-          <article class="citation-card visual-card"><span class="citation-mark">“</span><span><b>Traceable by design</b><small>Follow an insight back to the paper, page, or project.</small></span><span class="citation-arrow">↗</span></article>
-          <div class="canvas-caption"><span>TOPIC INPUT</span><i></i><span>A GROUNDED RESPONSE</span></div>
+    <section class="research-hero" id="assistant" aria-labelledby="hero-title">
+      <div class="paper-fan-layer" aria-hidden="true">
+        <div class="paper-fan-poster"></div>
+        <canvas id="paper-fan"></canvas>
+      </div>
+      <div class="research-hero-inner wrap">
+        <div class="hero-intro">
+          <h1 id="hero-title">What are you<br><em>trying to understand?</em></h1>
+          <p>Ask a research question. Follow the sources. See what the evidence can support.</p>
         </div>
-      </div></section>
-    <section class="atlas-scope-strip" aria-label="Evidence scope"><div class="wrap"><span class="scope-mark">EVIDENCE SCOPE</span><span>Retrieved papers are shown once in the evidence register.</span><span>Topic-search repositories are labeled separately.</span><span>No citation or method relationships are inferred.</span></div></section>
-    <section class="section wrap" id="assistant"><div class="section-heading" data-reveal><div><h2>Start with a question.</h2><p>Ask about a topic, paper, or open-source project. The agent chooses the right research tools.</p></div><div class="online"><span class="pulse"></span> Ready to research</div></div>
-      <div class="chat-shell" data-reveal><div class="chat-top"><div class="chat-title"><span class="assistant-icon">R</span><span><b>Research assistant</b><small>Tool-augmented reasoning · session memory on</small></span></div><button id="new-chat" class="quiet-button" type="button">＋ New conversation</button></div><div id="chat-log" class="chat-log" aria-live="polite"><div class="welcome-card"><div class="sparkle">✳</div><h3>What are you exploring?</h3><p>Ask a research question to get started. I can search the web, find academic papers, and look up GitHub projects.</p></div></div><form id="chat-form" class="chat-form"><label class="sr-only" for="chat-input">Your research question</label><textarea id="chat-input" rows="1" placeholder="Ask a question or explore an idea…" required minlength="3" maxlength="5000"></textarea><button class="send-button" aria-label="Send question" type="submit">↑</button><div class="input-foot"><span>Enter to send · Shift + Enter for a new line</span><span>Powered by Groq + LangGraph</span></div></form></div>
-      <div class="prompt-label" data-reveal>TRY ASKING</div><div class="prompt-grid" data-reveal><button class="prompt-chip" data-reveal data-prompt="What are the latest approaches to retrieval-augmented generation?">Latest approaches to RAG <span>↗</span></button><button class="prompt-chip" data-reveal data-prompt="Find recent papers on small language models and summarize the main directions.">Small language models <span>↗</span></button><button class="prompt-chip" data-reveal data-prompt="What are the trade-offs between vector databases for semantic search?">Compare vector databases <span>↗</span></button></div>
+        <div class="chat-shell" data-reveal>
+          <div class="chat-top">
+            <div class="chat-title"><span class="assistant-icon" aria-hidden="true">R</span><span><b>Research chat</b><small>Ask about a topic, paper, or project</small></span></div>
+            <button id="new-chat" class="quiet-button" type="button">New conversation</button>
+          </div>
+          <div id="chat-log" class="chat-log" aria-live="polite" aria-relevant="additions text">
+            <div class="welcome-card"><h2>Start with the question.</h2><p>Explore an idea, compare approaches, or ask about a source. Answers include links when research sources are available.</p></div>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <label class="sr-only" for="chat-input">Your research question</label>
+            <textarea id="chat-input" rows="2" placeholder="Ask a research question…" required minlength="3" maxlength="5000"></textarea>
+            <button class="send-button" aria-label="Send question" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"></path></svg></button>
+            <div class="input-foot"><span>Enter to send · Shift + Enter for a new line</span><span>Session memory on</span></div>
+          </form>
+        </div>
+        <div class="prompt-grid" aria-label="Suggested research questions">
+          <button class="prompt-chip" data-prompt="What are the latest approaches to retrieval-augmented generation?" type="button">Recent approaches to RAG</button>
+          <button class="prompt-chip" data-prompt="Find recent papers on small language models and summarize the main directions." type="button">Small language models</button>
+          <button class="prompt-chip" data-prompt="What are the trade-offs between vector databases for semantic search?" type="button">Compare vector databases</button>
+        </div>
+        <a class="hero-scroll-link" href="#atlas">Explore the Evidence Field Atlas <span aria-hidden="true">↓</span></a>
+      </div>
     </section>
-    <section class="review-section" id="literature"><div class="wrap review-layout"><div class="review-intro" data-reveal><h2>See the field<br><em>take shape.</em></h2><p>Turn a topic into a structured, source-linked review. We retrieve up to five relevant arXiv papers, look for related GitHub implementations, and synthesize from the returned abstracts.</p><div class="review-points"><span><i>✓</i> Up to five arXiv papers</span><span><i>✓</i> Abstract-grounded summaries</span><span><i>✓</i> Downloadable Markdown</span></div></div><div class="review-card review-guide" data-reveal><div class="review-card-head"><span class="mini-icon">01</span><span><b>From topic to evidence</b><small>Start in the Atlas workspace above</small></span></div><p>Review results keep each returned paper traceable to its original source. The compact year index points into the paper register; it does not claim citation or methodological links.</p><a class="button secondary" href="#atlas">Enter a research topic <span>↑</span></a></div></div><div id="review-results" class="wrap review-results" hidden></div></section>
-    <section class="section wrap" id="how-it-works"><div class="section-heading centered" data-reveal><h2>Reasoning meets research tools.</h2><p>A lightweight agent loop connects your question to focused sources and brings the results together.</p></div><ol class="process-list"><li><span class="process-number">01</span><div><h3>Frame the question</h3><p>State a topic or ask a focused follow-up.</p></div></li><li><span class="process-number">02</span><div><h3>Retrieve sources</h3><p>Search the available web, arXiv, and GitHub tools.</p></div></li><li><span class="process-number">03</span><div><h3>Inspect evidence</h3><p>Read returned paper metadata and abstracts beside the structured synthesis.</p></div></li><li><span class="process-number">04</span><div><h3>Continue with sources</h3><p>Ask a follow-up question in chat and trace claims to the retrieved links.</p></div></li></ol><div class="architecture" data-reveal><span>YOUR QUESTION</span><b>→</b><span>LANGGRAPH AGENT</span><b>→</b><span>SEARCH TOOLS</span><b>→</b><span>SOURCED ANSWER</span></div></section>
+
+    <section class="atlas-workspace" id="atlas" aria-labelledby="atlas-title">
+      <div class="wrap">
+        <div class="atlas-heading">
+          <p class="atlas-kicker">ResearchOS</p>
+          <h2 id="atlas-title">Evidence Field Atlas</h2>
+          <p>Turn a topic into a focused, source-linked view of the literature. Each returned paper appears once, with its metadata beside the abstract.</p>
+        </div>
+        <div class="atlas-entry" id="literature">
+          <div class="atlas-entry-heading"><span>Build a literature review</span><span class="atlas-entry-scope">arXiv papers · GitHub topic search</span></div>
+          <form id="review-form">
+            <label for="topic-input">Research topic</label>
+            <textarea id="topic-input" rows="3" maxlength="500" minlength="3" required placeholder="e.g. Multimodal language models for medical imaging"></textarea>
+            <div class="review-form-foot"><span>Up to five arXiv papers. Synthesis uses retrieved abstracts and metadata.</span><button class="button primary" type="submit">Build evidence index <span aria-hidden="true">→</span></button></div>
+          </form>
+          <div id="review-status" class="status-line" aria-live="polite"></div>
+        </div>
+        <div class="atlas-scope-strip" aria-label="Evidence scope">
+          <span>Retrieved papers appear once in the register.</span>
+          <span>Repositories are topic-search results.</span>
+          <span>No paper relationships are inferred.</span>
+        </div>
+        <div id="review-results" class="review-results" hidden></div>
+      </div>
+    </section>
+
+    <section class="review-section" id="how-it-works" aria-labelledby="workflow-title">
+      <div class="wrap">
+        <div class="section-heading centered"><h2 id="workflow-title">A clear path through the literature</h2><p>Move from an unfamiliar topic to sources you can inspect and return to.</p></div>
+        <ol class="process-list">
+          <li><span class="process-number">01</span><div><h3>Frame the question</h3><p>Start with a topic or a focused research question.</p></div></li>
+          <li><span class="process-number">02</span><div><h3>Inspect retrieved sources</h3><p>Open paper records, publication details, abstracts, and source links.</p></div></li>
+          <li><span class="process-number">03</span><div><h3>Continue with evidence</h3><p>Read the structured review, find topic-matched repositories, or ask a follow-up in chat.</p></div></li>
+        </ol>
+      </div>
+    </section>
   </main>
-  <footer><div class="wrap footer-inner" data-reveal><a class="brand" href="#top"><span class="brand-mark">R</span><span>research<span class="brand-light">OS</span></span></a><span>Built to make research more approachable.</span><a href="/docs">API documentation ↗</a></div></footer>
+
+  <footer><div class="wrap footer-inner"><a class="brand" href="#top"><span class="brand-mark">R</span><span>research<span class="brand-light">OS</span></span></a><span>Research, with its sources in view.</span><a href="/docs">API documentation ↗</a></div></footer>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.1/dist/purify.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="/static/review_markdown.js?v=2" defer></script>
-  <script src="/static/app.js?v=6" defer></script>
-</body></html>
+  <script src="/static/app.js?v=7" defer></script>
+  <script type="module" src="/static/research-paper-fan.js?v=10"></script>
+</body>
+</html>

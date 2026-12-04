@@ -85,6 +85,7 @@ async function runChatRequest(fetchImpl, timers = {}, markdownEnabled = true) {
   };
   const context = {
     document, window, fetch: fetchImpl, AbortController,
+    location: {hash: ''},
     sessionStorage: {getItem() { return null; }, setItem() {}},
     localStorage: {getItem() { return null; }, setItem() {}},
     crypto: {randomUUID: () => 'thread-test'},

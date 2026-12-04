@@ -29,7 +29,7 @@ Users typically begin with a topic they do not yet understand, inspect a small s
 - Literature synthesis is based on retrieved abstracts and metadata, not full-text analysis. The sample is small and search-dependent; candidate gaps and comparisons must be presented with that limit. GitHub results are topic matches unless a direct paper-to-repository relationship is established.
 - If synthesis fails validation, retrieved evidence can still be returned without inventing cross-paper comparisons or gaps. The UI also provides retry and Markdown download behavior.
 - Preserve existing endpoints, request/response behavior, chat, review generation, source links, paper and repository results, session memory, theme switching, and retry flows during visual work.
-- The browser UI is static HTML/CSS/JavaScript served by FastAPI. Streamlit remains a fallback frontend. The backend architecture is Python, FastAPI, LangGraph, and Groq.
+- The browser UI is static HTML/CSS/JavaScript served by FastAPI. FastAPI, LangGraph, and Groq make up the backend architecture.
 
 ## Brand Commitments
 

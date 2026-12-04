@@ -1,0 +1,27 @@
+{
+  "buildPath": "comp",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "static/index.html"
+        ],
+        "createdAt": "2026-12-03T23:49:16.703Z",
+        "reason": "Agent: the rendered hero heading is 48–82px and the Atlas heading is 36–48px; the detector reports only a parsed 16px h1 role."
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "static/index.html"
+        ],
+        "createdAt": "2026-12-04T01:26:48.779Z",
+        "reason": "Code inspection confirms the flagged Research chat heading and supporting label use ink/slate foregrounds on solid light or dark header surfaces; measured light-theme label contrast is 5.44:1 and the mark is 5.67:1."
+      }
+    ]
+  }
+}

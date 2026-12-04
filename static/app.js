@@ -11,7 +11,7 @@ let threadId = sessionStorage.getItem('research-thread') || crypto.randomUUID();
 sessionStorage.setItem('research-thread', threadId);
 
 function syncPrimaryNavigation() {
-  const currentLocation = location.hash || '#atlas';
+  const currentLocation = location.hash || '#assistant';
   document.querySelectorAll('.topbar nav a').forEach((link) => {
     if (link.getAttribute('href') === currentLocation) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
@@ -36,7 +36,7 @@ function setTheme(theme, persist = false) {
   const isDark = theme === 'dark';
   document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
   themeToggle?.setAttribute('aria-checked', String(isDark));
-  if (themeColorMeta) themeColorMeta.content = isDark ? '#171B2C' : '#F4F6FB';
+  if (themeColorMeta) themeColorMeta.content = isDark ? '#171B2C' : '#EAF3FC';
   if (persist) {
     hasExplicitTheme = true;
     try {
@@ -259,7 +259,7 @@ $('#new-chat').addEventListener('click', () => {
   activeChatControllers.clear();
   threadId = crypto.randomUUID();
   sessionStorage.setItem('research-thread', threadId);
-  chatLog.innerHTML = '<div class="welcome-card"><div class="sparkle">✳</div><h3>What are you exploring?</h3><p>Ask a research question to get started. I can search the web, find academic papers, and look up GitHub projects.</p></div>';
+  chatLog.innerHTML = '<div class="welcome-card"><h2>Start with the question.</h2><p>Explore an idea, compare approaches, or ask about a source. Answers include links when research sources are available.</p></div>';
 });
 
 function el(tag, className, text) {

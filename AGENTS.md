@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-This repository is a small Python research assistant. `main.py` exposes the FastAPI `/ask` endpoint, `agent.py` configures the LangGraph agent and research tools, and `streamlit_app.py` contains the UI. Shared visual tokens live in `theme_tokens.py`; Streamlit settings are in `.streamlit/config.toml`. Dependencies are listed in `requirements.txt`. There is currently no dedicated test directory.
+This repository is a Python research assistant. `main.py` exposes the FastAPI `/ask` and `/literature-review` endpoints and serves the static browser frontend in `static/`. `agent.py` configures the LangGraph agent and shared research tools. Dependencies are listed in `requirements.txt`; tests are in `tests/`.
 
 ## Build, Test, and Development
 
@@ -14,22 +14,21 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-Set `GROQ_API_KEY` in a local `.env` file (keep it out of version control). Run the API and UI in separate terminals:
+Set `GROQ_API_KEY` in a local `.env` file (keep it out of version control). Run the application:
 
 ```powershell
 uvicorn main:app --reload
-streamlit run streamlit_app.py
 ```
 
-The API docs are available at `http://localhost:8000/docs`. No build or automated test command is configured; when changing behavior, manually check the relevant endpoint or UI flow.
+The browser UI is available at `http://localhost:8000`, and API docs at `http://localhost:8000/docs`. Run Python tests with `python -m unittest discover -s tests` and browser-logic tests with `node --test tests/*.js`. For UI changes, run FastAPI and verify the affected interaction in a browser.
 
 ## Coding Style and Naming
 
-Follow the existing Python style: four-space indentation, `snake_case` for modules, functions, and variables, and `PascalCase` for Pydantic models. Keep FastAPI request and response schemas in `main.py`, agent/tool logic in `agent.py`, and presentation logic in the Streamlit files. Add dependencies to `requirements.txt` when introducing them.
+Follow the existing Python style: four-space indentation, `snake_case` for modules, functions, and variables, and `PascalCase` for Pydantic models. Keep FastAPI request and response schemas in `main.py`, agent/tool logic in `agent.py`, and browser presentation logic in `static/`. Add dependencies to `requirements.txt` when introducing them.
 
 ## Testing Guidelines
 
-There is no established test framework or coverage requirement in this repository. For API changes, check valid and invalid `/ask` requests, including thread ID behavior where relevant. For UI changes, run Streamlit and verify the affected interaction. Add focused automated tests if introducing a test suite, using descriptive `test_*.py` names.
+For API changes, check valid and invalid `/ask` requests and the affected `/literature-review` behavior, including thread ID behavior where relevant. For UI changes, run FastAPI and verify the affected browser interaction. Add focused automated tests using descriptive `test_*.py` or `test_*.js` names.
 
 ## Commits and Pull Requests
 

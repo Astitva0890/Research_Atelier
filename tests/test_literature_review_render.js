@@ -98,6 +98,7 @@ function createPage(responseData, {withMarkdownLibraries = true} = {}) {
   const context = vm.createContext({
     document,
     window,
+    location: {hash: ''},
     sessionStorage: {getItem() { return null; }, setItem() {}},
     crypto: webcrypto,
     fetch: async () => ({ok: true, json: async () => responseData}),
@@ -137,7 +138,7 @@ async function testRendersPaperDetailsSafeMarkdownAndMatchingDownload() {
   await submitReview(page);
 
   const text = page.results.textContent;
-  assert.match(text, /Retrieved papers \(2\)/);
+  assert.match(text, /Evidence register · 2 papers/);
   assert.match(text, /Grounded generation/);
   assert.match(text, /A\. Researcher/);
   assert.match(text, /2025-02-03/);
@@ -168,7 +169,7 @@ async function testMissingFieldsAndUnavailableMarkdownLibrariesStayReadable() {
   const page = createPage(response, {withMarkdownLibraries: false});
   await submitReview(page);
 
-  assert.match(page.results.textContent, /Retrieved papers \(1\)/);
+  assert.match(page.results.textContent, /Evidence register · 1 paper/);
   assert.match(page.results.textContent, /Title not provided/);
   assert.match(page.results.textContent, /No review text was returned/);
   assert.match(page.results.textContent, /No matching repositories were returned/);

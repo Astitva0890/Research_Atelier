@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="paper" x1="800" y1="390" x2="800" y2="930" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFDF8"/>
+      <stop offset="1" stop-color="#F5F3EC"/>
+    </linearGradient>
+    <filter id="shadow" x="60" y="280" width="1480" height="740" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <g id="paper-card">
+      <rect x="-174" y="-530" width="348" height="530" rx="3" fill="url(#paper)" stroke="#D6D5CE" stroke-width="2"/>
+      <path d="M-139-482H139" stroke="#BFC8D7"/>
+      <text x="-139" y="-495" fill="#526FD1" font-family="monospace" font-size="10" letter-spacing="1.2">RESEARCHOS / DOCUMENT STUDY</text>
+      <text x="-139" y="-414" fill="#55627B" font-family="Arial,sans-serif" font-size="10">Author Name¹ · Research Group²</text>
+      <text x="-139" y="-397" fill="#778197" font-family="Arial,sans-serif" font-size="9">Example Research Group · Sample Institution</text>
+      <text x="-139" y="-356" fill="#334562" font-family="monospace" font-size="10" letter-spacing="1">ABSTRACT</text>
+      <g stroke="#C9CFD9" stroke-linecap="round" stroke-width="2">
+        <path d="M-139-337H137M-139-322H110M-139-307H136M-139-292H119M-139-277H136"/>
+      </g>
+      <text x="-139" y="-239" fill="#334562" font-family="monospace" font-size="10" letter-spacing="1">1 / INTRODUCTION</text>
+      <g stroke="#CDD3DC" stroke-linecap="round" stroke-width="2">
+        <path d="M-139-220H136M-139-205H128M-139-190H136M-139-175H108"/>
+      </g>
+      <text x="-139" y="-134" fill="#718096" font-family="monospace" font-size="9" letter-spacing=".7">FIG. 1 · SCHEMATIC FRAMEWORK</text>
+      <g stroke="#AAB8D0" stroke-width="2">
+        <path d="M-111-92-33-60 32-91 100-59M-33-60-55-15M32-91 54-15M-55-15 54-15"/>
+      </g>
+      <g fill="#EDF1F7" stroke="#8195B7" stroke-width="2">
+        <circle cx="-111" cy="-92" r="11"/><circle cx="-33" cy="-60" r="11"/><circle cx="32" cy="-91" r="11"/><circle cx="100" cy="-59" r="11"/><circle cx="-55" cy="-15" r="11"/><circle cx="54" cy="-15" r="11"/>
+      </g>
+      <path d="M-139-538H139" stroke="#C6CDD8"/>
+      <text x="-139" y="-12" fill="#7A8495" font-family="monospace" font-size="8" letter-spacing=".6">ILLUSTRATIVE · NOT A RETRIEVED SOURCE</text>
+    </g>
+  </defs>
+  <g transform="translate(800 800)">
+    <g transform="translate(-500 0) rotate(-12)" opacity=".96"><use href="#paper-card"/><text x="-139" y="-439" fill="#17233B" font-family="Georgia,serif" font-size="23">Retrieval and Evidence</text></g>
+    <g transform="translate(500 0) rotate(12)" opacity=".96"><use href="#paper-card"/><text x="-139" y="-439" fill="#17233B" font-family="Georgia,serif" font-size="23">Research Source Networks</text></g>
+    <g transform="translate(-250 0) rotate(-6)"><use href="#paper-card"/><text x="-139" y="-439" fill="#17233B" font-family="Georgia,serif" font-size="23">Mapping Open Questions</text></g>
+    <g transform="translate(250 0) rotate(6)"><use href="#paper-card"/><text x="-139" y="-439" fill="#17233B" font-family="Georgia,serif" font-size="23">Comparing Study Methods</text></g>
+    <g transform="rotate(0) scale(1.05)"><use href="#paper-card"/><text x="-139" y="-439" fill="#17233B" font-family="Georgia,serif" font-size="23">Long-Context Reading</text></g>
+  </g>
+</svg>

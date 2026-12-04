@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="paper" x1="800" y1="350" x2="800" y2="920" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFDF8"/>
+      <stop offset="1" stop-color="#F5F3EC"/>
+    </linearGradient>
+    <filter id="shadow" x="500" y="250" width="600" height="720" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+    <g id="stack-card">
+      <rect x="-180" y="-540" width="360" height="540" rx="3" fill="url(#paper)" stroke="#D5D5D0" stroke-width="2"/>
+      <path d="M-144-489H144" stroke="#C1CBD9"/>
+      <text x="-144" y="-502" fill="#526FD1" font-family="monospace" font-size="10" letter-spacing="1.2">RESEARCHOS / DOCUMENT STUDY</text>
+      <text x="-144" y="-440" fill="#17233B" font-family="Georgia,serif" font-size="25">A question across a field</text>
+      <text x="-144" y="-413" fill="#596783" font-family="Arial,sans-serif" font-size="10">Author Name · Research Group</text>
+      <text x="-144" y="-368" fill="#334562" font-family="monospace" font-size="10" letter-spacing="1">ABSTRACT</text>
+      <g stroke="#CCD2DC" stroke-linecap="round" stroke-width="2">
+        <path d="M-144-348H142M-144-332H130M-144-316H141M-144-300H109M-144-284H138"/>
+      </g>
+      <text x="-144" y="-244" fill="#334562" font-family="monospace" font-size="10" letter-spacing="1">1 / INTRODUCTION</text>
+      <g stroke="#CCD2DC" stroke-linecap="round" stroke-width="2">
+        <path d="M-144-224H141M-144-208H129M-144-192H140M-144-176H118M-144-160H141"/>
+      </g>
+      <text x="-144" y="-118" fill="#718096" font-family="monospace" font-size="9">FIGURE · SCHEMATIC ONLY</text>
+      <g stroke="#AAB8D0" stroke-width="2"><path d="M-90-83-10-42 68-78M-10-42 35-5"/></g>
+      <g fill="#EDF1F7" stroke="#8195B7" stroke-width="2"><circle cx="-90" cy="-83" r="10"/><circle cx="-10" cy="-42" r="10"/><circle cx="68" cy="-78" r="10"/><circle cx="35" cy="-5" r="10"/></g>
+      <path d="M-144-554H144" stroke="#C6CDD8"/>
+      <text x="-144" y="-14" fill="#7A8495" font-family="monospace" font-size="8" letter-spacing=".6">ILLUSTRATIVE · NOT A RETRIEVED SOURCE</text>
+    </g>
+  </defs>
+  <g transform="translate(800 760)">
+    <use href="#stack-card" transform="rotate(-7) translate(-13 4)" fill-opacity=".83"/>
+    <use href="#stack-card" transform="rotate(-4) translate(-8 2)" fill-opacity=".9"/>
+    <use href="#stack-card" transform="rotate(-1.5) translate(-3 1)" fill-opacity=".96"/>
+    <use href="#stack-card" transform="rotate(1.5) translate(3 -1)"/>
+    <use href="#stack-card" transform="rotate(3.5) translate(8 -2)"/>
+  </g>
+</svg>
